@@ -1,5 +1,9 @@
 asgiref==3.12.1
 Django==6.1
+gunicorn
+openpyxl
 pillow==12.3.0
+reportlab
 sqlparse==0.6.0
 tzdata==2026.3
+whitenoise
