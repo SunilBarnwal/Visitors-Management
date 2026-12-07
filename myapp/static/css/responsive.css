@@ -1,0 +1,194 @@
+/* ==========================================================================
+   RESPONSIVE STYLESHEET - GateAdmin VMS (Mobile, Tablet & Small Screens)
+   ========================================================================== */
+
+/* Prevent horizontal page overflow across all viewports */
+html, body {
+    max-width: 100%;
+    overflow-x: hidden;
+}
+
+/* ================= TABLETS & SMALL LAPTOPS (< 992px) ================= */
+@media (max-width: 991.98px) {
+    /* Topbar & Main Content Padding */
+    .topbar {
+        padding: 10px 16px;
+    }
+
+    .main-wrapper main {
+        padding: 16px !important;
+    }
+
+    /* Profile Card & Settings Layout Stacking */
+    .profile-avatar {
+        width: 62px;
+        height: 62px;
+        font-size: 1.35rem;
+        margin-top: -31px;
+    }
+
+    /* Make Segmented Tabs Full Width & Scrollable if Needed */
+    .pro-tabs {
+        display: flex;
+        width: 100%;
+        overflow-x: auto;
+        flex-wrap: nowrap;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .pro-tabs .nav-link {
+        white-space: nowrap;
+        flex: 1 0 auto;
+        text-align: center;
+        padding: 8px 12px;
+        font-size: 0.82rem;
+    }
+
+    /* Chart Containers Height Adjustment */
+    canvas {
+        max-height: 240px !important;
+    }
+}
+
+/* ================= MOBILE DEVICES (< 768px) ================= */
+@media (max-width: 767.98px) {
+    /* Off-Canvas Mobile Sidebar Drawer */
+    .sidebar {
+        width: 265px;
+        max-width: 82vw;
+        transform: translateX(-100%);
+        box-shadow: 4px 0 24px rgba(15, 23, 42, 0.35);
+    }
+
+    .sidebar.show {
+        transform: translateX(0);
+    }
+
+    .main-wrapper {
+        margin-left: 0 !important;
+        width: 100% !important;
+    }
+
+    /* Topbar Compact Heading & Clock */
+    .topbar h6 {
+        font-size: 0.92rem;
+        max-width: 165px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .topbar .badge {
+        padding: 5px 8px !important;
+        font-size: 0.72rem;
+    }
+
+    /* Notification Bell Dropdown Mobile Fit */
+    .topbar .dropdown-menu {
+        width: 290px !important;
+        max-width: calc(100vw - 24px) !important;
+        right: -10px !important;
+    }
+
+    /* Floating Slide-Down Toast Popup */
+    #floatingPopupContainer {
+        top: 12px;
+        right: 12px;
+        left: 12px;
+        width: auto;
+        max-width: none;
+    }
+
+    /* Card Boxes Compact Padding */
+    .card-box {
+        padding: 14px !important;
+        border-radius: 10px;
+    }
+
+    /* KPI Summary Cards Typography */
+    .card-box h2,
+    .card-box h3 {
+        font-size: 1.45rem;
+    }
+
+    /* Filter & Action Toolbars (Index / Master Pages) */
+    #statusFilter,
+    #searchGuest,
+    #searchGkPerm {
+        width: 100% !important;
+    }
+
+    .custom-date-box {
+        width: 100%;
+    }
+
+    /* Tables: Smooth Horizontal Scroll & Compact Cells */
+    .table-responsive {
+        border-radius: 8px;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .table th,
+    .table td {
+        padding: 8px 10px;
+        font-size: 0.82rem;
+    }
+
+    /* Action Buttons inside Tables */
+    .table td .btn-sm {
+        padding: 4px 8px;
+        font-size: 0.75rem;
+    }
+
+    /* Settings: Collapsible Gatekeeper Permission Header */
+    .gk-collapse-trigger {
+        padding: 12px !important;
+    }
+
+    .gk-collapse-trigger .btn-sm {
+        padding: 4px 10px;
+        font-size: 0.76rem;
+    }
+
+    /* Modals Mobile Spacing */
+    .modal-dialog {
+        margin: 10px;
+    }
+
+    .modal-body {
+        padding: 14px;
+    }
+}
+
+/* ================= EXTRA SMALL SCREENS (< 480px) ================= */
+@media (max-width: 479.98px) {
+    /* Hide Live Clock Seconds Badge on Very Narrow Screens to Save Topbar Space */
+    .topbar .badge:has(#liveClock) {
+        display: none !important;
+    }
+
+    /* Auth Cards (Login / Forgot Password / Setup) */
+    .login-card,
+    .reset-card {
+        border-radius: 12px;
+    }
+
+    .reset-header {
+        padding: 18px 16px;
+    }
+
+    /* Full-Width Primary Buttons in Toolbars */
+    .col-md-auto.ms-auto {
+        width: 100%;
+        justify-content: stretch;
+    }
+
+    .col-md-auto.ms-auto .btn,
+    .col-md-auto.ms-auto .dropdown {
+        flex: 1 1 auto;
+    }
+
+    .col-md-auto.ms-auto .dropdown .btn {
+        width: 100%;
+    }
+}

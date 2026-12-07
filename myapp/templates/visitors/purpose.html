@@ -1,0 +1,193 @@
+{% extends 'visitors/base.html' %}
+
+{% block title %}Visit Purpose Master - Admin{% endblock %}
+{% block page_heading %}Visit Purpose Master (Admin Presets){% endblock %}
+
+{% block content %}
+<div class="card card-box p-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <h5 class="fw-bold mb-0">Configured Visit Purposes ({{ purposes.count }})</h5>
+            <small class="text-muted">Toggle dropdown visibility for Gatekeepers and configure Auto-Approval rules.</small>
+        </div>
+        <div class="d-flex gap-2">
+            <select id="visibilityFilter" class="form-select form-select-sm" style="width: 165px;">
+                <option value="ALL">All Visibility</option>
+                <option value="ACTIVE">Active (Visible)</option>
+                <option value="HIDDEN">Hidden</option>
+            </select>
+            <input type="text" id="searchPurpose" class="form-control form-control-sm" style="width: 210px;" placeholder="Search purpose...">
+            <button type="button" class="btn btn-sm btn-primary fw-semibold text-nowrap" data-bs-toggle="modal" data-bs-target="#addPurposeModal">
+                <i class="bi bi-plus-circle me-1"></i> Add Purpose
+            </button>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-hover align-middle small" id="purposeTable">
+            <thead class="table-light">
+                <tr>
+                    <th>#</th>
+                    <th>Visit Purpose</th>
+                    <th>Approval Mode</th>
+                    <th>Gatekeeper Dropdown Visibility</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in purposes %}
+                <tr data-vis="{% if p.is_active %}ACTIVE{% else %}HIDDEN{% endif %}" class="{% if not p.is_active %}table-secondary opacity-75{% endif %}">
+                    <td>{{ forloop.counter }}</td>
+                    <td class="fw-bold text-dark">{{ p.name }}</td>
+                    <td>
+                        {% if p.requires_approval %}
+                            <span class="badge bg-warning text-dark"><i class="bi bi-shield-check me-1"></i>Admin Approval Required</span>
+                        {% else %}
+                            <span class="badge bg-info text-dark"><i class="bi bi-lightning-charge-fill me-1"></i>Auto-Approved</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <form method="POST" action="{% url 'toggle_purpose_status' p.id %}" class="d-inline">
+                            {% csrf_token %}
+                            <div class="form-check form-switch d-inline-flex align-items-center gap-2 mb-0">
+                                <input class="form-check-input" type="checkbox" role="switch" id="visSwitch{{ p.id }}"
+                                       onchange="this.form.submit()" {% if p.is_active %}checked{% endif %} style="cursor: pointer;">
+                                <label class="form-check-label fw-semibold {% if p.is_active %}text-success{% else %}text-muted{% endif %}"
+                                       for="visSwitch{{ p.id }}" style="cursor: pointer;">
+                                    {% if p.is_active %}Visible{% else %}Hidden{% endif %}
+                                </label>
+                            </div>
+                        </form>
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <button type="button"
+                            class="btn btn-sm btn-outline-primary edit-purpose-btn me-1"
+                            title="Edit Purpose"
+                            data-url="{% url 'edit_purpose' p.id %}"
+                            data-name="{{ p.name }}"
+                            data-req="{{ p.requires_approval|yesno:'true,false' }}"
+                            data-active="{{ p.is_active|yesno:'true,false' }}"
+                            data-bs-toggle="modal"
+                            data-bs-target="#editPurposeModal">
+                            <i class="bi bi-pencil-square"></i>
+                        </button>
+
+                        <form method="POST" action="{% url 'delete_purpose' p.id %}" class="d-inline" onsubmit="return confirm('Delete purpose {{ p.name }}?');">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-4">No visit purposes configured yet.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Add Purpose Modal -->
+<div class="modal fade" id="addPurposeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-light">
+                <h5 class="modal-title fw-bold"><i class="bi bi-plus-circle text-primary me-2"></i>Add Visit Purpose</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Purpose Title *</label>
+                        <input type="text" name="name" class="form-control" placeholder="e.g. Official Meeting, Audit, Courier" required>
+                    </div>
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" name="requires_approval" id="addReqApproval" checked>
+                        <label class="form-check-label small fw-semibold" for="addReqApproval">
+                            Require Admin Approval before Gatekeeper can Mark IN
+                        </label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" name="is_active" id="addIsActive" checked>
+                        <label class="form-check-label small fw-semibold text-success" for="addIsActive">
+                            Visible in Gatekeeper Dropdown
+                        </label>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm fw-semibold">Save Purpose</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Purpose Modal -->
+<div class="modal fade" id="editPurposeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-light">
+                <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square text-primary me-2"></i>Edit Visit Purpose</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" id="editPurposeForm">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Purpose Title *</label>
+                        <input type="text" name="name" id="editPurposeName" class="form-control" required>
+                    </div>
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" name="requires_approval" id="editReqApproval">
+                        <label class="form-check-label small fw-semibold" for="editReqApproval">
+                            Require Admin Approval before Gatekeeper can Mark IN
+                        </label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" name="is_active" id="editIsActive">
+                        <label class="form-check-label small fw-semibold text-success" for="editIsActive">
+                            Visible in Gatekeeper Dropdown
+                        </label>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm fw-semibold">Update Purpose</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    $(document).on('click', '.edit-purpose-btn', function () {
+        $('#editPurposeForm').attr('action', $(this).data('url'));
+        $('#editPurposeName').val($(this).data('name'));
+        $('#editReqApproval').prop('checked', $(this).data('req') === true || $(this).data('req') === 'true');
+        $('#editIsActive').prop('checked', $(this).data('active') === true || $(this).data('active') === 'true');
+    });
+
+    function filterPurposes() {
+        const textVal = $('#searchPurpose').val().toLowerCase();
+        const visVal = $('#visibilityFilter').val();
+
+        $('#purposeTable tbody tr').each(function () {
+            const rowText = $(this).text().toLowerCase();
+            const rowVis = $(this).data('vis');
+            const matchesText = rowText.indexOf(textVal) > -1;
+            const matchesVis = (visVal === 'ALL') || (rowVis === visVal);
+            $(this).toggle(matchesText && matchesVis);
+        });
+    }
+
+    $('#searchPurpose').on('keyup', filterPurposes);
+    $('#visibilityFilter').on('change', filterPurposes);
+</script>
+{% endblock %}

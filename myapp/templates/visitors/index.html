@@ -1,0 +1,673 @@
+{% extends 'visitors/base.html' %}
+
+{% block title %}{% if request.user.is_superuser %}Admin Visitor Approval & Monitor{% else %}Gatekeeper Panel - Visitor Entry{% endif %}{% endblock %}
+{% block page_heading %}{% if request.user.is_superuser %}Visitor Approval & Gate Register{% else %}Visitor Gate Entry & Approval Status{% endif %}{% endblock %}
+
+{% block content %}
+<!-- Admin Live Pending Request Notification Banner -->
+{% if request.user.is_superuser %}
+<div id="adminPendingBanner" class="alert alert-warning border-start border-4 border-warning shadow-sm d-none mb-4">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h6 class="fw-bold mb-1"><i class="bi bi-bell-fill text-danger me-2"></i>New Visitor Approval Request(s) Waiting!</h6>
+            <span class="small">Gatekeeper is waiting at Main Gate for your permission. Review or approve below.</span>
+        </div>
+        <span class="badge bg-danger fs-6" id="bannerPendingCount">0</span>
+    </div>
+</div>
+{% endif %}
+
+<!-- Top Live Counters -->
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-2">
+        <div class="card card-box p-3 border-start border-4 border-warning h-100">
+            <small class="text-muted fw-bold">PENDING</small>
+            <h3 class="fw-bold mb-0 text-warning" id="countPending">0</h3>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-2">
+        <div class="card card-box p-3 border-start border-4 border-info h-100">
+            <small class="text-muted fw-bold">APPROVED</small>
+            <h3 class="fw-bold mb-0 text-info" id="countApproved">0</h3>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-box p-3 border-start border-4 border-primary h-100">
+            <small class="text-muted fw-bold">GUESTS INSIDE (IN)</small>
+            <h3 class="fw-bold mb-0 text-primary" id="countGuestsIn">0</h3>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-2">
+        <div class="card card-box p-3 border-start border-4 border-danger h-100">
+            <small class="text-muted fw-bold">OVERSTAY (&gt;3H)</small>
+            <h3 class="fw-bold mb-0 text-danger" id="countOverstay">0</h3>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-box p-3 border-start border-4 border-success h-100">
+            <small class="text-muted fw-bold">TOTAL TODAY</small>
+            <h3 class="fw-bold mb-0 text-success" id="countTodayGuests">0</h3>
+        </div>
+    </div>
+</div>
+
+<!-- Minimal Filter & Action Toolbar -->
+<div class="card card-box p-3 mb-4">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1"><i class="bi bi-funnel me-1"></i>Filter Duration</label>
+            <select id="filterPreset" class="form-select form-select-sm">
+                <option value="all">All Records</option>
+                <option value="today">Today</option>
+                <option value="7days">Last 7 Days</option>
+                <option value="30days">Last 30 Days</option>
+                <option value="custom">Custom Date Range</option>
+            </select>
+        </div>
+
+        <div class="col-md-2 custom-date-box d-none">
+            <label class="form-label small fw-semibold mb-1">From Date</label>
+            <input type="date" id="filterStartDate" class="form-control form-control-sm">
+        </div>
+
+        <div class="col-md-2 custom-date-box d-none">
+            <label class="form-label small fw-semibold mb-1">To Date</label>
+            <input type="date" id="filterEndDate" class="form-control form-control-sm">
+        </div>
+
+        <div class="col-md-2 custom-date-box d-none">
+            <button type="button" id="applyCustomFilterBtn" class="btn btn-sm btn-primary w-100 fw-semibold">
+                Apply Filter
+            </button>
+        </div>
+
+        <div class="col-md-auto ms-auto d-flex flex-wrap align-items-center gap-2">
+            {% comment %} <span class="badge bg-light text-success border py-2"><i class="bi bi-arrow-repeat me-1"></i>Live Sync (3s)</span> {% endcomment %}
+
+            <div class="dropdown">
+                <button class="btn btn-sm btn-success dropdown-toggle fw-semibold" type="button" data-bs-toggle="dropdown">
+                    <i class="bi bi-download me-1"></i> Download Report
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                    <li><a class="dropdown-item download-format-btn" href="#" data-format="excel"><i class="bi bi-file-earmark-excel text-success me-2"></i> Excel (.xlsx)</a></li>
+                    <li><a class="dropdown-item download-format-btn" href="#" data-format="pdf"><i class="bi bi-file-earmark-pdf text-danger me-2"></i> PDF (.pdf)</a></li>
+                    <li><a class="dropdown-item download-format-btn" href="#" data-format="csv"><i class="bi bi-filetype-csv text-primary me-2"></i> CSV (.csv)</a></li>
+                </ul>
+            </div>
+
+            {% if not request.user.is_superuser %}
+            <button type="button" class="btn btn-sm btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#newVisitorModal">
+                <i class="bi bi-person-plus-fill me-1"></i> New Visitor Request
+            </button>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Clean, Minimal Visitor Table -->
+<div class="card card-box p-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h5 class="fw-bold mb-0">
+            Visitor Gate Register
+            {% if request.user.is_superuser %}<span class="badge bg-danger ms-2">Admin Mode</span>{% endif %}
+        </h5>
+        <div class="d-flex flex-wrap gap-2">
+            <select id="statusFilter" class="form-select form-select-sm" style="width: 185px;">
+                <option value="ALL">All Statuses</option>
+                <option value="PENDING">Pending Approval</option>
+                <option value="APPROVED">Approved (Ready IN)</option>
+                <option value="IN">Inside Campus (IN)</option>
+                <option value="OVERSTAY">Overstay Alert (&gt;3 Hrs)</option>
+                <option value="OUT">Checked Out</option>
+                <option value="REJECTED">Rejected</option>
+            </select>
+            <input type="text" id="searchGuest" class="form-control form-control-sm" style="width: 230px;" placeholder="Search name, mobile, host...">
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead class="table-light small text-uppercase">
+                <tr>
+                    <th>Visitor</th>
+                    <th>To Visit</th>
+                    <th>Status</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody id="guestTableBody">
+                <tr><td colspan="4" class="text-center text-muted py-4">Loading...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- FULL DETAILS VIEW MODAL (For Both Admin & Gatekeeper) -->
+<div class="modal fade" id="visitorDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-light">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0" id="detailVisitorName">Visitor Details</h5>
+                    <small class="text-muted" id="detailVisitorSub"></small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body small">
+                <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+                    <span class="text-muted fw-semibold">Current Status:</span>
+                    <span id="detailStatusBadge"></span>
+                </div>
+
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <span class="text-muted d-block">Mobile Number</span>
+                        <strong id="detailMobile">-</strong>
+                    </div>
+                    <div class="col-6">
+                        <span class="text-muted d-block">Gender</span>
+                        <strong id="detailGender">-</strong>
+                    </div>
+                    <div class="col-12">
+                        <span class="text-muted d-block">Address / Company</span>
+                        <strong id="detailAddress">-</strong>
+                    </div>
+                    <div class="col-6">
+                        <span class="text-muted d-block">Person / Desk to Visit</span>
+                        <strong id="detailToVisit">-</strong>
+                    </div>
+                    <div class="col-6">
+                        <span class="text-muted d-block">Purpose of Visit</span>
+                        <strong id="detailPurpose">-</strong>
+                    </div>
+                    <div class="col-6">
+                        <span class="text-muted d-block">Vehicle Number</span>
+                        <span class="badge bg-light text-dark border" id="detailVehicle">No Vehicle</span>
+                    </div>
+                    <div class="col-6">
+                        <span class="text-muted d-block">Requested By</span>
+                        <strong id="detailAddedBy">-</strong>
+                    </div>
+                </div>
+
+                <div class="bg-light rounded p-2 mb-3 border">
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="text-muted">Request Time:</span>
+                        <strong id="detailReqTime">-</strong>
+                    </div>
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="text-muted">Gate IN Time:</span>
+                        <strong class="text-success" id="detailInTime">-</strong>
+                    </div>
+                    <div class="d-flex justify-content-between">
+                        <span class="text-muted">Gate OUT Time:</span>
+                        <strong class="text-secondary" id="detailOutTime">-</strong>
+                    </div>
+                </div>
+
+                <div id="detailApprovalBox" class="alert alert-info py-2 px-3 mb-0 d-none">
+                    <div class="fw-semibold" id="detailApprovedBy"></div>
+                    <div id="detailAdminRemark"></div>
+                </div>
+            </div>
+            <div class="modal-footer bg-light justify-content-between">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                <div id="detailModalActions"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if not request.user.is_superuser %}
+<!-- Gatekeeper: New Visitor Request Modal -->
+<div class="modal fade" id="newVisitorModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-light">
+                <div>
+                    <h5 class="modal-title fw-bold"><i class="bi bi-person-plus-fill text-primary me-2"></i>New Visitor Request</h5>
+                    <small class="text-muted">Submit visitor details to notify Admin for instant entry permission.</small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="guestForm">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-5">
+                            <label class="form-label small fw-semibold">Visitor Name *</label>
+                            <input type="text" name="name" class="form-control" placeholder="Enter full name" required>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">Gender *</label>
+                            <select name="gender" class="form-select" required>
+                                <option value="Male">Male</option>
+                                <option value="Female">Female</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Mobile Number *</label>
+                            <input type="text" name="mobile" class="form-control" placeholder="10-digit mobile" required>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Address / Company *</label>
+                            <textarea name="address" rows="2" class="form-control" placeholder="Enter visitor address or organization" required></textarea>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Person / Desk to Visit *</label>
+                            <select name="to_visit_select" id="toVisitSelect" class="form-select" required>
+                                <option value="">-- Select Employee / Desk --</option>
+                                {% if employees %}
+                                <optgroup label="Present Employees">
+                                    {% for emp in employees %}
+                                        {% if emp.is_active %}
+                                        <option value="{{ emp.name }} ({{ emp.department }})">
+                                            {{ emp.name }} — {{ emp.designation|default:emp.department }} ({{ emp.department }})
+                                        </option>
+                                        {% endif %}
+                                    {% endfor %}
+                                </optgroup>
+                                {% endif %}
+                                <option value="Admin / Reception">Admin / Reception</option>
+                                <option value="OTHER">Other (Enter Manually)</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Purpose of Visit *</label>
+                            <select name="purpose_select" id="purposeSelect" class="form-select" required>
+                                <option value="">-- Select Purpose --</option>
+                                {% for p in purposes %}
+                                <option value="{{ p.name }}">
+                                    {{ p.name }}{% if not p.requires_approval %} (Instant Entry){% endif %}
+                                </option>
+                                {% endfor %}
+                                <option value="OTHER">Other (Enter Manually)</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-6 d-none" id="customToVisitDiv">
+                            <label class="form-label small fw-semibold text-primary">Specify Person / Desk *</label>
+                            <input type="text" name="custom_to_visit" id="customToVisitInput" class="form-control" placeholder="Enter person or department name">
+                        </div>
+
+                        <div class="col-md-6 d-none" id="customPurposeDiv">
+                            <label class="form-label small fw-semibold text-primary">Specify Purpose *</label>
+                            <input type="text" name="custom_purpose" id="customPurposeInput" class="form-control" placeholder="Enter reason for visit">
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Has Vehicle?</label>
+                            <select name="has_vehicle" id="hasVehicleSelect" class="form-select">
+                                <option value="no">No</option>
+                                <option value="yes">Yes</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-6 d-none" id="vehicleInputDiv">
+                            <label class="form-label small fw-semibold text-danger">Vehicle Number *</label>
+                            <input type="text" name="vehicle_number" id="guestVehicleNo" class="form-control text-uppercase" placeholder="JH01 AB 1234">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm fw-semibold">
+                        <i class="bi bi-send-check me-1"></i> Send Approval Request
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% if request.user.is_superuser %}
+<!-- Admin: Approve / Reject Visitor Modal -->
+<div class="modal fade" id="adminDecisionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-light">
+                <h5 class="modal-title fw-bold" id="decisionModalTitle">Approve Visitor</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="adminDecisionForm">
+                <div class="modal-body">
+                    <input type="hidden" id="decisionVisitorId">
+                    <input type="hidden" id="decisionActionType">
+                    <p class="small mb-2" id="decisionVisitorLabel"></p>
+                    <label class="form-label small fw-semibold" id="decisionRemarkLabel">Remark / Instruction for Gatekeeper</label>
+                    <input type="text" id="decisionRemarkInput" class="form-control" placeholder="e.g. Send to 2nd Floor / Entry Denied">
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm fw-semibold" id="decisionSubmitBtn">Confirm</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let guestData = [];
+    let lastPendingCount = null;
+    let lastApprovedCount = null;
+    const csrftoken = '{{ csrf_token }}';
+    const isAdmin = {{ request.user.is_superuser|yesno:"true,false" }};
+
+    function getFilterParams() {
+        return $.param({
+            preset: $('#filterPreset').val(),
+            start_date: $('#filterStartDate').val(),
+            end_date: $('#filterEndDate').val()
+        });
+    }
+
+    $('#filterPreset').on('change', function () {
+        if ($(this).val() === 'custom') {
+            $('.custom-date-box').removeClass('d-none');
+        } else {
+            $('.custom-date-box').addClass('d-none');
+            loadAllData();
+        }
+    });
+
+    $('#applyCustomFilterBtn').on('click', loadAllData);
+
+    $(document).on('click', '.download-format-btn', function (e) {
+        e.preventDefault();
+        const format = $(this).data('format');
+        window.location.href = `/vms/export/?format=${format}&${getFilterParams()}`;
+    });
+
+    $('#toVisitSelect').on('change', function () {
+        if ($(this).val() === 'OTHER') {
+            $('#customToVisitDiv').removeClass('d-none');
+            $('#customToVisitInput').prop('required', true).focus();
+        } else {
+            $('#customToVisitDiv').addClass('d-none');
+            $('#customToVisitInput').prop('required', false).val('');
+        }
+    });
+
+    $('#purposeSelect').on('change', function () {
+        if ($(this).val() === 'OTHER') {
+            $('#customPurposeDiv').removeClass('d-none');
+            $('#customPurposeInput').prop('required', true).focus();
+        } else {
+            $('#customPurposeDiv').addClass('d-none');
+            $('#customPurposeInput').prop('required', false).val('');
+        }
+    });
+
+    $('#hasVehicleSelect').on('change', function () {
+        if ($(this).val() === 'yes') {
+            $('#vehicleInputDiv').removeClass('d-none');
+            $('#guestVehicleNo').attr('required', true);
+        } else {
+            $('#vehicleInputDiv').addClass('d-none');
+            $('#guestVehicleNo').attr('required', false).val('');
+        }
+    });
+
+    function getStatusBadgeHtml(g) {
+        if (g.status === 'PENDING') {
+            return `<span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split me-1"></i>Pending</span>`;
+        } else if (g.status === 'APPROVED') {
+            return `<span class="badge bg-info text-dark"><i class="bi bi-check-circle me-1"></i>Approved</span>`;
+        } else if (g.status === 'IN') {
+            const dur = g.stay_duration ? ` (${g.stay_duration})` : '';
+            return g.is_overstay
+                ? `<span class="badge bg-danger"><i class="bi bi-exclamation-triangle-fill me-1"></i>Overstay${dur}</span>`
+                : `<span class="badge bg-primary">Inside${dur}</span>`;
+        } else if (g.status === 'OUT') {
+            return `<span class="badge bg-secondary">Checked Out</span>`;
+        }
+        return `<span class="badge bg-danger">Rejected</span>`;
+    }
+
+    function getPrimaryActionHtml(g) {
+        if (g.status === 'PENDING') {
+            return isAdmin
+                ? `<button class="btn btn-sm btn-success open-decision-btn me-1" data-action="approve" data-id="${g.id}" data-name="${g.name}">Approve</button>
+                   <button class="btn btn-sm btn-outline-danger open-decision-btn" data-action="reject" data-id="${g.id}" data-name="${g.name}">Reject</button>`
+                : `<span class="small text-muted fst-italic me-2">Awaiting Admin</span>`;
+        } else if (g.status === 'APPROVED') {
+            return isAdmin
+                ? ``
+                : `<button class="btn btn-sm btn-primary fw-semibold guest-in-btn" data-id="${g.id}">Mark IN</button>`;
+        } else if (g.status === 'IN') {
+            return isAdmin
+                ? ``
+                : `<button class="btn btn-sm btn-danger guest-out-btn" data-id="${g.id}">Mark OUT</button>`;
+        }
+        return ``;
+    }
+
+    function renderTables() {
+        const gQuery = $('#searchGuest').val().toLowerCase();
+        const statusFilter = $('#statusFilter').val();
+        const gBody = $('#guestTableBody').empty();
+
+        const filteredGuests = guestData.filter(g => {
+            const matchesText =
+                g.name.toLowerCase().includes(gQuery) ||
+                g.mobile.includes(gQuery) ||
+                g.to_visit.toLowerCase().includes(gQuery) ||
+                g.purpose.toLowerCase().includes(gQuery);
+            const matchesStatus =
+                (statusFilter === 'ALL') ||
+                (statusFilter === 'OVERSTAY' && g.is_overstay) ||
+                (g.status === statusFilter);
+            return matchesText && matchesStatus;
+        });
+
+        if (filteredGuests.length === 0) {
+            gBody.append('<tr><td colspan="4" class="text-center text-muted py-4">No visitor records found.</td></tr>');
+            return;
+        }
+
+        filteredGuests.forEach(g => {
+            let rowClass = '';
+            if (g.status === 'PENDING') rowClass = 'table-warning';
+            else if (g.status === 'IN' && g.is_overstay) rowClass = 'table-danger';
+
+            const viewBtn = `
+                <button type="button" class="btn btn-sm btn-outline-dark view-detail-btn ms-1" data-id="${g.id}" title="View Full Details">
+                    <i class="bi bi-eye me-1"></i>View
+                </button>
+            `;
+
+            gBody.append(`
+                <tr class="${rowClass}">
+                    <td>
+                        <div class="fw-bold text-dark">${g.name}</div>
+                        <small class="text-muted">${g.mobile}</small>
+                    </td>
+                    <td>
+                        <div class="fw-semibold">${g.to_visit}</div>
+                        <small class="text-muted">${g.purpose}</small>
+                    </td>
+                    <td>${getStatusBadgeHtml(g)}</td>
+                    <td class="text-end text-nowrap">
+                        ${getPrimaryActionHtml(g)}
+                        ${viewBtn}
+                    </td>
+                </tr>
+            `);
+        });
+    }
+
+    // Open Clean Full-Details Modal
+    $(document).on('click', '.view-detail-btn', function () {
+        const id = $(this).data('id');
+        const g = guestData.find(item => item.id === id);
+        if (!g) return;
+
+        $('#detailVisitorName').text(g.name);
+        $('#detailVisitorSub').text(`Visitor ID: #${g.id}`);
+        $('#detailStatusBadge').html(getStatusBadgeHtml(g));
+        $('#detailMobile').text(g.mobile);
+        $('#detailGender').text(g.gender || '-');
+        $('#detailAddress').text(g.address || '-');
+        $('#detailToVisit').text(g.to_visit);
+        $('#detailPurpose').text(g.purpose);
+        $('#detailVehicle').text(g.vehicle);
+        $('#detailAddedBy').text(g.added_by);
+        $('#detailReqTime').text(g.requested_at);
+        $('#detailInTime').text(g.in_time);
+        $('#detailOutTime').text(g.out_time);
+
+        if (g.approved_by !== '-' || g.admin_remark) {
+            $('#detailApprovalBox').removeClass('d-none');
+            $('#detailApprovedBy').text(g.approved_by !== '-' ? `Decision By: ${g.approved_by}` : 'System Preset');
+            $('#detailAdminRemark').text(g.admin_remark ? `Remark: ${g.admin_remark}` : '');
+        } else {
+            $('#detailApprovalBox').addClass('d-none');
+        }
+
+        $('#detailModalActions').html(getPrimaryActionHtml(g));
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('visitorDetailModal')).show();
+    });
+
+    function loadAllData() {
+        $.get(`/vms/data/?${getFilterParams()}`, function (res) {
+            guestData = res.guests;
+            $('#countPending').text(res.stats.pending_count);
+            $('#countApproved').text(res.stats.approved_count);
+            $('#countGuestsIn').text(res.stats.guests_in);
+            $('#countOverstay').text(res.stats.overstay_count || 0);
+            $('#countTodayGuests').text(res.stats.today_guests);
+
+            if (isAdmin) {
+                if (res.stats.pending_count > 0) {
+                    $('#adminPendingBanner').removeClass('d-none');
+                    $('#bannerPendingCount').text(res.stats.pending_count);
+                } else {
+                    $('#adminPendingBanner').addClass('d-none');
+                }
+            }
+
+            lastPendingCount = res.stats.pending_count;
+            lastApprovedCount = res.stats.approved_count;
+            renderTables();
+        });
+    }
+
+    $(document).ready(function () {
+        loadAllData();
+        $('#searchGuest').on('keyup', renderTables);
+        $('#statusFilter').on('change', renderTables);
+
+        setInterval(function () {
+            const anyModalOpen = $('.modal.show').length > 0;
+            const activeTag = document.activeElement ? document.activeElement.tagName : '';
+            if (!anyModalOpen && activeTag !== 'INPUT' && activeTag !== 'TEXTAREA' && activeTag !== 'SELECT') {
+                loadAllData();
+            }
+        }, 3000);
+
+        if (isAdmin) {
+            $(document).on('click', '.open-decision-btn', function () {
+                const detailModal = bootstrap.Modal.getInstance(document.getElementById('visitorDetailModal'));
+                if (detailModal) detailModal.hide();
+
+                const action = $(this).data('action');
+                const id = $(this).data('id');
+                const name = $(this).data('name');
+
+                $('#decisionVisitorId').val(id);
+                $('#decisionActionType').val(action);
+
+                if (action === 'approve') {
+                    $('#decisionModalTitle').html('<i class="bi bi-check-circle-fill text-success me-2"></i>Approve Visitor Entry');
+                    $('#decisionVisitorLabel').html(`Allow entry for <strong>${name}</strong>?`);
+                    $('#decisionRemarkLabel').text('Instruction / Note for Gatekeeper (Optional)');
+                    $('#decisionRemarkInput').val('').attr('placeholder', 'e.g. Send to 2nd Floor Cabin');
+                    $('#decisionSubmitBtn').removeClass('btn-danger').addClass('btn-success').text('Approve Entry');
+                } else {
+                    $('#decisionModalTitle').html('<i class="bi bi-x-circle-fill text-danger me-2"></i>Reject Visitor Entry');
+                    $('#decisionVisitorLabel').html(`Deny entry for <strong>${name}</strong>?`);
+                    $('#decisionRemarkLabel').text('Reason for Rejection');
+                    $('#decisionRemarkInput').val('Entry Denied').attr('placeholder', 'Enter rejection reason');
+                    $('#decisionSubmitBtn').removeClass('btn-success').addClass('btn-danger').text('Reject Entry');
+                }
+
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('adminDecisionModal')).show();
+            });
+
+            $('#adminDecisionForm').on('submit', function (e) {
+                e.preventDefault();
+                const id = $('#decisionVisitorId').val();
+                const action = $('#decisionActionType').val();
+                const remark = $('#decisionRemarkInput').val();
+                const endpoint = action === 'approve' ? `/vms/guest/approve/${id}/` : `/vms/guest/reject/${id}/`;
+
+                $.post(endpoint, { remark: remark }, function () {
+                    const modalInstance = bootstrap.Modal.getInstance(document.getElementById('adminDecisionModal'));
+                    if (modalInstance) modalInstance.hide();
+
+                    notify(
+                        action === 'approve' ? 'Visitor approved! Gatekeeper notified.' : 'Visitor request rejected.',
+                        action === 'approve' ? 'success' : 'danger'
+                    );
+                    loadAllData();
+                }).fail(function (xhr) {
+                    notify(xhr.responseJSON?.error || 'Action failed!', 'danger');
+                });
+            });
+        } else {
+            $('#guestForm').on('submit', function (e) {
+                e.preventDefault();
+                $.post('/vms/guest/add/', $(this).serialize(), function (res) {
+                    $('#guestForm')[0].reset();
+                    $('#vehicleInputDiv, #customToVisitDiv, #customPurposeDiv').addClass('d-none');
+                    $('#guestVehicleNo, #customToVisitInput, #customPurposeInput').prop('required', false);
+                    bootstrap.Modal.getInstance(document.getElementById('newVisitorModal')).hide();
+
+                    if (res.auto_approved) {
+                        notify('Auto-Approved preset! Click "Mark IN" to allow entry.', 'success');
+                    } else {
+                        notify('Request sent to Admin! Waiting for approval...', 'warning');
+                    }
+                    loadAllData();
+                }).fail(function (xhr) {
+                    notify(xhr.responseJSON?.error || 'Error submitting request!', 'danger');
+                });
+            });
+
+            $(document).on('click', '.guest-in-btn', function () {
+                const detailModal = bootstrap.Modal.getInstance(document.getElementById('visitorDetailModal'));
+                if (detailModal) detailModal.hide();
+
+                const id = $(this).data('id');
+                $.post(`/vms/guest/in/${id}/`, { csrfmiddlewaretoken: csrftoken }, function () {
+                    notify('Visitor marked IN!', 'success');
+                    loadAllData();
+                }).fail(function (xhr) {
+                    notify(xhr.responseJSON?.error || 'Approval required first!', 'danger');
+                });
+            });
+
+            $(document).on('click', '.guest-out-btn', function () {
+                const detailModal = bootstrap.Modal.getInstance(document.getElementById('visitorDetailModal'));
+                if (detailModal) detailModal.hide();
+
+                const id = $(this).data('id');
+                $.post(`/vms/guest/out/${id}/`, { csrfmiddlewaretoken: csrftoken }, function () {
+                    notify('Visitor checked out (OUT).', 'info');
+                    loadAllData();
+                }).fail(function (xhr) {
+                    notify(xhr.responseJSON?.error || 'Error checking out!', 'danger');
+                });
+            });
+        }
+    });
+</script>
+{% endblock %}

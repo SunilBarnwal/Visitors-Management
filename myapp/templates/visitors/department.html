@@ -1,0 +1,142 @@
+{% extends 'visitors/base.html' %}
+
+{% block title %}Manage Departments - Admin{% endblock %}
+{% block page_heading %}Department Master{% endblock %}
+
+{% block content %}
+<div class="card card-box p-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h5 class="fw-bold mb-0">All Departments ({{ departments.count }})</h5>
+        <div class="d-flex gap-2">
+            <input type="text" id="searchDeptTable" class="form-control form-control-sm" style="width: 240px;" placeholder="Search department...">
+            <button type="button" class="btn btn-sm btn-primary fw-semibold text-nowrap" data-bs-toggle="modal" data-bs-target="#addDeptModal">
+                <i class="bi bi-plus-circle me-1"></i> Add Department
+            </button>
+            <div class="dropdown">
+            <button class="btn btn-sm btn-success dropdown-toggle fw-semibold" type="button" data-bs-toggle="dropdown">
+                <i class="bi bi-download me-1"></i> Export
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                <li><a class="dropdown-item" href="{% url 'export_master_data' 'departments' %}?format=excel"><i class="bi bi-file-earmark-excel text-success me-2"></i> Excel (.xlsx)</a></li>
+                <li><a class="dropdown-item" href="{% url 'export_master_data' 'departments' %}?format=pdf"><i class="bi bi-file-earmark-pdf text-danger me-2"></i> PDF (.pdf)</a></li>
+                <li><a class="dropdown-item" href="{% url 'export_master_data' 'departments' %}?format=csv"><i class="bi bi-filetype-csv text-primary me-2"></i> CSV (.csv)</a></li>
+            </ul>
+        </div>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-hover align-middle small" id="deptTable">
+            <thead class="table-light">
+                <tr>
+                    <th style="width: 60px;">#</th>
+                    <th>Department Name</th>
+                    <th>Description</th>
+                    <th class="text-end" style="width: 120px;">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for dept in departments %}
+                <tr>
+                    <td>{{ forloop.counter }}</td>
+                    <td class="fw-bold text-dark">{{ dept.name }}</td>
+                    <td class="text-muted">{{ dept.description|default:"-" }}</td>
+                    <td class="text-end text-nowrap">
+                        <button type="button" class="btn btn-sm btn-outline-primary edit-dept-btn me-1"
+                                data-url="{% url 'edit_department' dept.id %}"
+                                data-name="{{ dept.name }}"
+                                data-desc="{{ dept.description|default:'' }}"
+                                data-bs-toggle="modal" data-bs-target="#editDeptModal">
+                            <i class="bi bi-pencil-square"></i>
+                        </button>
+                        <form method="POST" action="{% url 'delete_department' dept.id %}" class="d-inline" onsubmit="return confirm('Delete department {{ dept.name }}?');">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                        </form>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="4" class="text-center text-muted py-4">No departments added yet. Click "+ Add Department" to create one.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Add Department Modal -->
+<div class="modal fade" id="addDeptModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-light">
+                <h5 class="modal-title fw-bold"><i class="bi bi-diagram-3 text-primary me-2"></i>Add New Department</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Department Name *</label>
+                        <input type="text" name="name" class="form-control" placeholder="e.g. IT, HR, Sales, Accounts" required>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Description (Optional)</label>
+                        <textarea name="description" rows="3" class="form-control" placeholder="Short description about department responsibilities..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm fw-semibold">Save Department</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Department Modal -->
+<div class="modal fade" id="editDeptModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-light">
+                <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square text-primary me-2"></i>Edit Department</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" id="editDeptForm">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Department Name *</label>
+                        <input type="text" name="name" id="editDeptName" class="form-control" required>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Description (Optional)</label>
+                        <textarea name="description" id="editDeptDesc" rows="3" class="form-control"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm fw-semibold">Update Department</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    $(document).on('click', '.edit-dept-btn', function () {
+        $('#editDeptForm').attr('action', $(this).data('url'));
+        $('#editDeptName').val($(this).data('name'));
+        $('#editDeptDesc').val($(this).data('desc'));
+    });
+
+    $('#searchDeptTable').on('keyup', function () {
+        const val = $(this).val().toLowerCase();
+        $('#deptTable tbody tr').filter(function () {
+            $(this).toggle($(this).text().toLowerCase().indexOf(val) > -1);
+        });
+    });
+</script>
+{% endblock %}

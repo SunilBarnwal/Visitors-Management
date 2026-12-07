@@ -1,0 +1,468 @@
+{% extends 'visitors/base.html' %}
+{% load static %}
+
+{% block title %}Account & Access Settings - GateAdmin VMS{% endblock %}
+{% block page_heading %}Account & Access Settings{% endblock %}
+
+{% block content %}
+<link href="{% static 'css/settings.css' %}" rel="stylesheet">
+<link href="{% static 'css/responsive.css' %}" rel="stylesheet">
+
+<div class="row g-4 align-items-start">
+    <!-- ================= LEFT: IDENTITY & ROLE SUMMARY CARD ================= -->
+    <div class="col-lg-4">
+        <div class="card card-box border-0 overflow-hidden">
+            <div class="profile-banner"></div>
+            <div class="card-body pt-0 px-4 pb-4">
+                <div class="d-flex justify-content-between align-items-end mb-2">
+                    <div class="profile-avatar text-uppercase">
+                        {{ request.user.first_name|default:request.user.username|slice:":2" }}
+                    </div>
+                    {% if request.user.is_superuser %}
+                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-1 rounded-pill fw-semibold">
+                            <i class="bi bi-shield-fill-check me-1"></i>Super Admin
+                        </span>
+                    {% else %}
+                        <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-1 rounded-pill fw-semibold">
+                            <i class="bi bi-person-badge-fill me-1"></i>Gatekeeper
+                        </span>
+                    {% endif %}
+                </div>
+
+                <h5 class="fw-bold text-dark mb-0">{{ request.user.first_name|default:request.user.username }}</h5>
+                <p class="text-muted small mb-3">@{{ request.user.username }}</p>
+
+                <div class="d-flex flex-column gap-2">
+                    <div class="info-pill-row">
+                        <span class="text-muted"><i class="bi bi-circle-fill text-success me-2" style="font-size: 7px;"></i>Account Status</span>
+                        <span class="fw-semibold text-success">Active</span>
+                    </div>
+
+                    {% if request.user.is_superuser %}
+                    <div class="info-pill-row">
+                        <span class="text-muted"><i class="bi bi-envelope me-2 text-primary"></i>Email</span>
+                        <span class="fw-semibold text-dark text-truncate" style="max-width: 175px;">{{ request.user.email|default:"Not Configured" }}</span>
+                    </div>
+                    <div class="info-pill-row">
+                        <span class="text-muted"><i class="bi bi-shield-lock me-2 text-primary"></i>Privilege</span>
+                        <span class="fw-semibold text-dark">Full System Access</span>
+                    </div>
+                    {% else %}
+                    <div class="info-pill-row">
+                        <span class="text-muted"><i class="bi bi-door-open me-2 text-primary"></i>Assigned Gate</span>
+                        <span class="fw-semibold text-dark">{{ gk_profile.gate_number|default:"Main Gate" }}</span>
+                    </div>
+                    <div class="info-pill-row">
+                        <span class="text-muted"><i class="bi bi-clock me-2 text-primary"></i>Duty Shift</span>
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle">{{ gk_profile.shift|default:"Day Shift" }}</span>
+                    </div>
+                    <div class="info-pill-row">
+                        <span class="text-muted"><i class="bi bi-telephone me-2 text-primary"></i>Mobile</span>
+                        <span class="fw-semibold text-dark">{{ gk_profile.mobile|default:"-" }}</span>
+                    </div>
+                    {% endif %}
+
+                    <div class="info-pill-row">
+                        <span class="text-muted"><i class="bi bi-calendar3 me-2 text-secondary"></i>Joined On</span>
+                        <span class="fw-semibold text-dark">{{ request.user.date_joined|date:"d M Y" }}</span>
+                    </div>
+                </div>
+
+                {% if not request.user.is_superuser %}
+                <div class="mt-3 pt-3 border-top">
+                    <small class="text-muted fw-bold d-block mb-2" style="font-size: 11px; letter-spacing: 0.04em;">GRANTED MENU ACCESS</small>
+                    <div class="d-flex flex-wrap gap-1">
+                        <span class="badge {% if gk_profile.can_view_dashboard %}bg-success-subtle text-success border border-success-subtle{% else %}bg-light text-muted border text-decoration-line-through{% endif %}">Dashboard</span>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle">Gate Register</span>
+                        {% if gk_profile.can_manage_departments %}<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Department</span>{% endif %}
+                        {% if gk_profile.can_manage_designations %}<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Designation</span>{% endif %}
+                        {% if gk_profile.can_manage_employees %}<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Employees</span>{% endif %}
+                        {% if gk_profile.can_manage_purposes %}<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Visit Purposes</span>{% endif %}
+                        {% if gk_profile.can_manage_gatekeepers %}<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Gatekeepers</span>{% endif %}
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= RIGHT: TABBED SETTINGS WORKSPACE ================= -->
+    <div class="col-lg-8">
+        <div class="card card-box p-4">
+            <!-- Segmented Pill Tabs -->
+            <div class="mb-4 pb-3 border-bottom">
+                <ul class="nav pro-tabs" id="settingsTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" id="tab-profile-btn" data-bs-toggle="pill" data-bs-target="#pane-profile" type="button" role="tab">
+                            <i class="bi bi-person-lines-fill me-1"></i> Profile Details
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="tab-security-btn" data-bs-toggle="pill" data-bs-target="#pane-security" type="button" role="tab">
+                            <i class="bi bi-shield-lock-fill me-1"></i> Password & Security
+                        </button>
+                    </li>
+                    {% if request.user.is_superuser %}
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="tab-permissions-btn" data-bs-toggle="pill" data-bs-target="#pane-permissions" type="button" role="tab">
+                            <i class="bi bi-sliders me-1"></i> Gatekeeper Permissions
+                            <span class="badge bg-primary ms-1 rounded-pill">{{ all_gatekeepers.count }}</span>
+                        </button>
+                    </li>
+                    {% endif %}
+                </ul>
+            </div>
+
+            <div class="tab-content" id="settingsTabContent">
+                <!-- ================= TAB 1: PROFILE DETAILS ================= -->
+                <div class="tab-pane fade show active" id="pane-profile" role="tabpanel">
+                    <div class="mb-3">
+                        <h6 class="fw-bold text-dark mb-0">Personal & Contact Information</h6>
+                        <small class="text-muted">Update your display name and contact details</small>
+                    </div>
+
+                    <form method="POST">
+                        {% csrf_token %}
+                        <input type="hidden" name="form_type" value="profile">
+
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Full Name *</label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light"><i class="bi bi-person text-muted"></i></span>
+                                    <input type="text" name="full_name" class="form-control"
+                                           value="{{ request.user.first_name|default:request.user.username }}" required>
+                                </div>
+                            </div>
+
+                            {% if request.user.is_superuser %}
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Login Username *</label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light"><i class="bi bi-at text-muted"></i></span>
+                                    <input type="text" name="username" class="form-control" value="{{ request.user.username }}" required>
+                                </div>
+                            </div>
+
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Admin Email Address (Optional)</label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light"><i class="bi bi-envelope text-muted"></i></span>
+                                    <input type="email" name="email" class="form-control" value="{{ request.user.email|default:'' }}" placeholder="admin@gmail.com">
+                                </div>
+                            </div>
+                            {% else %}
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Gender *</label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light"><i class="bi bi-gender-ambiguous text-muted"></i></span>
+                                    <select name="gender" class="form-select" required>
+                                        <option value="Male" {% if gk_profile.gender == 'Male' %}selected{% endif %}>Male</option>
+                                        <option value="Female" {% if gk_profile.gender == 'Female' %}selected{% endif %}>Female</option>
+                                        <option value="Other" {% if gk_profile.gender == 'Other' %}selected{% endif %}>Other</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Mobile Number *</label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light"><i class="bi bi-phone text-muted"></i></span>
+                                    <input type="text" name="mobile" class="form-control" value="{{ gk_profile.mobile|default:'' }}" required>
+                                </div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold text-muted">Assigned Gate & Shift (Admin Managed)</label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light"><i class="bi bi-building-lock text-muted"></i></span>
+                                    <input type="text" class="form-control bg-light text-muted" value="{{ gk_profile.gate_number|default:'Main Gate' }} • {{ gk_profile.shift|default:'Day Shift' }}" disabled>
+                                </div>
+                            </div>
+                            {% endif %}
+                        </div>
+
+                        <div class="mt-4 pt-3 border-top d-flex justify-content-end">
+                            <button type="submit" class="btn btn-primary px-4 fw-semibold">
+                                <i class="bi bi-check2-circle me-1"></i> Save Profile Changes
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- ================= TAB 2: PASSWORD & SECURITY ================= -->
+                <div class="tab-pane fade" id="pane-security" role="tabpanel">
+                    <div class="mb-3">
+                        <h6 class="fw-bold text-dark mb-0">Change Login Password</h6>
+                        <small class="text-muted">Use a strong password to keep your account secure</small>
+                    </div>
+
+                    <form method="POST">
+                        {% csrf_token %}
+                        <input type="hidden" name="form_type" value="password">
+
+                        <div class="row g-3">
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Current Password *</label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light"><i class="bi bi-lock text-muted"></i></span>
+                                    <input type="password" name="current_password" id="currPwd" class="form-control" placeholder="Enter your current password" required>
+                                    <button class="btn btn-outline-secondary toggle-pwd-btn" type="button" data-target="#currPwd">
+                                        <i class="bi bi-eye"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">New Password *</label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light"><i class="bi bi-key text-muted"></i></span>
+                                    <input type="password" name="new_password" id="newPwd" class="form-control" placeholder="Create new password" required>
+                                    <button class="btn btn-outline-secondary toggle-pwd-btn" type="button" data-target="#newPwd">
+                                        <i class="bi bi-eye"></i>
+                                    </button>
+                                </div>
+                                <div class="progress mt-2" style="height: 4px;">
+                                    <div id="pwdStrengthBar" class="progress-bar" style="width: 0%;"></div>
+                                </div>
+                                <small id="pwdStrengthText" class="text-muted" style="font-size: 11px;"></small>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Confirm New Password *</label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light"><i class="bi bi-shield-check text-muted"></i></span>
+                                    <input type="password" name="confirm_password" id="confPwd" class="form-control" placeholder="Re-enter new password" required>
+                                    <button class="btn btn-outline-secondary toggle-pwd-btn" type="button" data-target="#confPwd">
+                                        <i class="bi bi-eye"></i>
+                                    </button>
+                                </div>
+                                <small id="pwdMatchText" class="d-block mt-1" style="font-size: 11px;"></small>
+                            </div>
+                        </div>
+
+                        <div class="mt-4 pt-3 border-top d-flex justify-content-end">
+                            <button type="submit" id="updatePwdBtn" class="btn btn-danger px-4 fw-semibold">
+                                <i class="bi bi-shield-check me-1"></i> Update Password
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                {% if request.user.is_superuser %}
+                <!-- ================= TAB 3: COLLAPSIBLE GATEKEEPER PERMISSIONS ================= -->
+                <div class="tab-pane fade" id="pane-permissions" role="tabpanel">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <div>
+                            <h6 class="fw-bold text-dark mb-0">Gatekeeper Menu Access Control</h6>
+                            <small class="text-muted">Click any gatekeeper row to grant or revoke Dashboard & Master sub-menus</small>
+                        </div>
+                        <div class="input-group input-group-sm" style="width: 230px;">
+                            <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
+                            <input type="text" id="searchGkPerm" class="form-control" placeholder="Search gatekeeper...">
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-column gap-2" id="gkPermList">
+                        {% for gk in all_gatekeepers %}
+                        <form method="POST" class="gk-card-wrapper gk-perm-card p-0 overflow-hidden">
+                            {% csrf_token %}
+                            <input type="hidden" name="form_type" value="gk_permissions">
+                            <input type="hidden" name="gk_id" value="{{ gk.id }}">
+
+                            <!-- Compact Clickable Header Row (Always Visible) -->
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 bg-white gk-collapse-trigger"
+                                 data-bs-toggle="collapse"
+                                 data-bs-target="#gkPermBody{{ gk.id }}"
+                                 aria-expanded="false"
+                                 style="cursor: pointer;">
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="rounded-circle bg-primary text-white fw-bold d-flex align-items-center justify-content-center text-uppercase" style="width: 36px; height: 36px; font-size: 0.82rem;">
+                                        {{ gk.user.first_name|default:gk.user.username|slice:":2" }}
+                                    </div>
+                                    <div>
+                                        <div class="fw-bold text-dark lh-1">
+                                            {{ gk.user.first_name|default:gk.user.username }}
+                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1">@{{ gk.user.username }}</span>
+                                        </div>
+                                        <small class="text-muted" style="font-size: 11px;">{{ gk.gate_number }} • {{ gk.shift }}</small>
+                                    </div>
+                                </div>
+
+                                <div class="d-flex align-items-center gap-2">
+                                    {% if gk.can_manage_departments or gk.can_manage_designations or gk.can_manage_employees or gk.can_manage_purposes or gk.can_manage_gatekeepers %}
+                                        <span class="badge bg-warning-subtle text-dark border border-warning-subtle d-none d-sm-inline">Elevated Access</span>
+                                    {% else %}
+                                        <span class="badge bg-light text-muted border d-none d-sm-inline">Standard</span>
+                                    {% endif %}
+
+                                    <button type="button" class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1">
+                                        <span class="small fw-semibold">Permissions</span>
+                                        <i class="bi bi-chevron-down gk-chevron"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Collapsible Permission Drawer (Closed by Default) -->
+                            <div class="collapse border-top bg-light-subtle p-3" id="gkPermBody{{ gk.id }}" data-bs-parent="#gkPermList">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-2 mb-3 border-bottom">
+                                    <small class="text-muted fw-semibold">Menu Permissions for {{ gk.user.first_name|default:gk.user.username }}</small>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary perm-preset-btn" data-mode="all">All On</button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary perm-preset-btn" data-mode="default">Default</button>
+                                        <button type="submit" class="btn btn-sm btn-primary fw-semibold px-3">
+                                            <i class="bi bi-check2 me-1"></i>Save
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- 2-Column Clean Grid -->
+                                <div class="row g-3 small">
+                                    <!-- Column 1: General & Admin Menus -->
+                                    <div class="col-md-6">
+                                        <div class="perm-group-box">
+                                            <div class="perm-group-title"><i class="bi bi-grid-1x2 text-primary me-1"></i>General & Admin Menus</div>
+                                            <div class="form-check form-switch mb-2">
+                                                <input class="form-check-input perm-default" type="checkbox" name="can_view_dashboard" id="pDash{{ gk.id }}" {% if gk.can_view_dashboard %}checked{% endif %}>
+                                                <label class="form-check-label fw-semibold text-dark" for="pDash{{ gk.id }}">Dashboard</label>
+                                            </div>
+                                            <div class="form-check form-switch mb-0">
+                                                <input class="form-check-input" type="checkbox" name="can_manage_gatekeepers" id="pGk{{ gk.id }}" {% if gk.can_manage_gatekeepers %}checked{% endif %}>
+                                                <label class="form-check-label fw-semibold text-dark" for="pGk{{ gk.id }}">Gatekeepers (Add/List)</label>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Column 2: Master Sub-Menus -->
+                                    <div class="col-md-6">
+                                        <div class="perm-group-box">
+                                            <div class="perm-group-title"><i class="bi bi-sliders2-vertical text-success me-1"></i>Master Sub-Menus</div>
+                                            <div class="form-check form-switch mb-2">
+                                                <input class="form-check-input" type="checkbox" name="can_manage_departments" id="pDept{{ gk.id }}" {% if gk.can_manage_departments %}checked{% endif %}>
+                                                <label class="form-check-label" for="pDept{{ gk.id }}">Department</label>
+                                            </div>
+                                            <div class="form-check form-switch mb-2">
+                                                <input class="form-check-input" type="checkbox" name="can_manage_designations" id="pDesig{{ gk.id }}" {% if gk.can_manage_designations %}checked{% endif %}>
+                                                <label class="form-check-label" for="pDesig{{ gk.id }}">Designation</label>
+                                            </div>
+                                            <div class="form-check form-switch mb-2">
+                                                <input class="form-check-input" type="checkbox" name="can_manage_employees" id="pEmp{{ gk.id }}" {% if gk.can_manage_employees %}checked{% endif %}>
+                                                <label class="form-check-label" for="pEmp{{ gk.id }}">Employees</label>
+                                            </div>
+                                            <div class="form-check form-switch mb-0">
+                                                <input class="form-check-input" type="checkbox" name="can_manage_purposes" id="pPurp{{ gk.id }}" {% if gk.can_manage_purposes %}checked{% endif %}>
+                                                <label class="form-check-label" for="pPurp{{ gk.id }}">Visit Purposes</label>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </form>
+                        {% empty %}
+                        <div class="text-center text-muted py-5 bg-light rounded-3 border">
+                            <i class="bi bi-shield-lock fs-2 d-block mb-2"></i>
+                            No gatekeeper accounts created yet.
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Persist active tab across reloads / form submissions
+    $('button[data-bs-toggle="pill"]').on('shown.bs.tab', function (e) {
+        sessionStorage.setItem('vmsSettingsActiveTab', $(e.target).attr('data-bs-target'));
+    });
+
+    $(document).ready(function () {
+        const savedTab = sessionStorage.getItem('vmsSettingsActiveTab');
+        if (savedTab && $(`button[data-bs-target="${savedTab}"]`).length) {
+            bootstrap.Tab.getOrCreateInstance(document.querySelector(`button[data-bs-target="${savedTab}"]`)).show();
+        }
+    });
+
+    // Quick Preset Buttons ("All On" / "Default") per Gatekeeper Card
+    $(document).on('click', '.perm-preset-btn', function () {
+        const card = $(this).closest('.gk-perm-card');
+        const mode = $(this).data('mode');
+
+        if (mode === 'all') {
+            card.find('input[type="checkbox"]').prop('checked', true);
+        } else {
+            card.find('input[type="checkbox"]').prop('checked', false);
+            card.find('.perm-default').prop('checked', true);
+        }
+    });
+
+    // Show / Hide Password Toggle
+    $(document).on('click', '.toggle-pwd-btn', function () {
+        const input = $($(this).data('target'));
+        const icon = $(this).find('i');
+        if (input.attr('type') === 'password') {
+            input.attr('type', 'text');
+            icon.removeClass('bi-eye').addClass('bi-eye-slash');
+        } else {
+            input.attr('type', 'password');
+            icon.removeClass('bi-eye-slash').addClass('bi-eye');
+        }
+    });
+
+    // Live Password Strength & Match Validation
+    function evaluatePasswordUI() {
+        const val = $('#newPwd').val();
+        const conf = $('#confPwd').val();
+        const bar = $('#pwdStrengthBar');
+        const stText = $('#pwdStrengthText');
+        const matchText = $('#pwdMatchText');
+
+        if (!val) {
+            bar.css('width', '0%').removeClass('bg-danger bg-warning bg-success');
+            stText.text('');
+        } else if (val.length < 5) {
+            bar.css('width', '33%').removeClass('bg-warning bg-success').addClass('bg-danger');
+            stText.text('Weak password').removeClass('text-warning text-success').addClass('text-danger');
+        } else if (val.length < 8) {
+            bar.css('width', '66%').removeClass('bg-danger bg-success').addClass('bg-warning');
+            stText.text('Moderate password').removeClass('text-danger text-success').addClass('text-warning');
+        } else {
+            bar.css('width', '100%').removeClass('bg-danger bg-warning').addClass('bg-success');
+            stText.text('Strong password').removeClass('text-danger text-warning').addClass('text-success');
+        }
+
+        if (!conf) {
+            matchText.text('');
+            $('#updatePwdBtn').prop('disabled', false);
+        } else if (val === conf) {
+            matchText.html('<i class="bi bi-check-circle-fill me-1"></i>Passwords match').removeClass('text-danger').addClass('text-success');
+            $('#updatePwdBtn').prop('disabled', false);
+        } else {
+            matchText.html('<i class="bi bi-x-circle-fill me-1"></i>Passwords do not match').removeClass('text-success').addClass('text-danger');
+            $('#updatePwdBtn').prop('disabled', true);
+        }
+    }
+
+    $('#newPwd, #confPwd').on('keyup', evaluatePasswordUI);
+
+    // Filter Gatekeeper Permission Cards
+    $('#searchGkPerm').on('keyup', function () {
+        const val = $(this).val().toLowerCase();
+        $('#gkPermList .gk-perm-card').filter(function () {
+            $(this).toggle($(this).text().toLowerCase().indexOf(val) > -1);
+        });
+    });
+
+    // Rotate chevron arrow when Gatekeeper permission dropdown opens/closes
+    $(document).on('show.bs.collapse', '.gk-perm-card .collapse', function () {
+        $(this).closest('.gk-perm-card').find('.gk-chevron').removeClass('bi-chevron-down').addClass('bi-chevron-up');
+    });
+    $(document).on('hide.bs.collapse', '.gk-perm-card .collapse', function () {
+        $(this).closest('.gk-perm-card').find('.gk-chevron').removeClass('bi-chevron-up').addClass('bi-chevron-down');
+    });
+</script>
+{% endblock %}

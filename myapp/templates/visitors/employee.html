@@ -1,0 +1,417 @@
+{% extends 'visitors/base.html' %}
+
+{% block title %}Employee List - Admin{% endblock %}
+{% block page_heading %}Employee Master Directory{% endblock %}
+
+{% block content %}
+<div class="card card-box p-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <h5 class="fw-bold mb-0">Registered Employees ({{ employees.count }})</h5>
+            <small class="text-muted">Only <strong>Present (Active)</strong> employees appear in Gatekeeper's "To Visit" dropdown.</small>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <select id="statusEmpFilter" class="form-select form-select-sm" style="width: 155px;">
+                <option value="ALL">All Status</option>
+                <option value="PRESENT">Present (Active)</option>
+                <option value="ABSENT">Absent (Inactive)</option>
+            </select>
+            <input type="text" id="searchEmpMaster" class="form-control form-control-sm" style="width: 220px;" placeholder="Search ID, name, dept...">
+            <div class="dropdown">
+                <button class="btn btn-sm btn-success dropdown-toggle fw-semibold" type="button" data-bs-toggle="dropdown">
+                    <i class="bi bi-download me-1"></i> Export
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                    <li><a class="dropdown-item" href="{% url 'export_master_data' 'employees' %}?format=excel"><i class="bi bi-file-earmark-excel text-success me-2"></i> Excel (.xlsx)</a></li>
+                    <li><a class="dropdown-item" href="{% url 'export_master_data' 'employees' %}?format=pdf"><i class="bi bi-file-earmark-pdf text-danger me-2"></i> PDF (.pdf)</a></li>
+                    <li><a class="dropdown-item" href="{% url 'export_master_data' 'employees' %}?format=csv"><i class="bi bi-filetype-csv text-primary me-2"></i> CSV (.csv)</a></li>
+                </ul>
+            </div>
+            <button type="button" class="btn btn-sm btn-primary fw-semibold text-nowrap" data-bs-toggle="modal" data-bs-target="#addEmployeeModal">
+                <i class="bi bi-person-plus me-1"></i> Add Employee
+            </button>
+        </div>
+    </div>
+
+    {% if not departments or not designations %}
+    <div class="alert alert-warning small py-2">
+        <i class="bi bi-exclamation-triangle me-1"></i>
+        Please ensure at least one <a href="{% url 'manage_departments' %}" class="fw-bold">Department</a> and
+        <a href="{% url 'manage_designations' %}" class="fw-bold">Designation</a> exist before adding employees.
+    </div>
+    {% endif %}
+
+    <div class="table-responsive">
+        <table class="table table-hover align-middle small" id="empMasterTable">
+            <thead class="table-light">
+                <tr>
+                    <th>Emp ID</th>
+                    <th>Name</th>
+                    <th>Department & Role</th>
+                    <th>Availability (Present / Absent)</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for emp in employees %}
+                <tr data-att="{% if emp.is_active %}PRESENT{% else %}ABSENT{% endif %}" class="{% if not emp.is_active %}table-secondary opacity-75{% endif %}">
+                    <td><span class="badge bg-dark">{{ emp.emp_id }}</span></td>
+                    <td>
+                        <div class="fw-bold text-dark">{{ emp.name }}</div>
+                        <small class="text-muted">{{ emp.mobile }}</small>
+                    </td>
+                    <td>
+                        <div class="fw-semibold">{{ emp.department }}</div>
+                        <small class="text-muted">{{ emp.designation|default:"-" }}</small>
+                    </td>
+                    <td>
+                        <form method="POST" action="{% url 'toggle_employee_status' emp.id %}" class="d-inline">
+                            {% csrf_token %}
+                            <div class="form-check form-switch d-inline-flex align-items-center gap-2 mb-0">
+                                <input class="form-check-input" type="checkbox" role="switch" id="empAttSwitch{{ emp.id }}"
+                                       onchange="this.form.submit()" {% if emp.is_active %}checked{% endif %} style="cursor: pointer;">
+                                <label class="form-check-label fw-semibold {% if emp.is_active %}text-success{% else %}text-danger{% endif %}"
+                                       for="empAttSwitch{{ emp.id }}" style="cursor: pointer;">
+                                    {% if emp.is_active %}Present (Active){% else %}Absent (Inactive){% endif %}
+                                </label>
+                            </div>
+                        </form>
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <!-- View Details Modal Button -->
+                        <button type="button"
+                            class="btn btn-sm btn-outline-dark view-emp-btn me-1"
+                            title="View Full Details"
+                            data-empid="{{ emp.emp_id }}"
+                            data-name="{{ emp.name }}"
+                            data-gender="{{ emp.gender }}"
+                            data-dept="{{ emp.department }}"
+                            data-desig="{{ emp.designation|default:'-' }}"
+                            data-mobile="{{ emp.mobile }}"
+                            data-email="{{ emp.email|default:'-' }}"
+                            data-active="{{ emp.is_active|yesno:'Present (Active),Absent (Inactive)' }}"
+                            data-bs-toggle="modal"
+                            data-bs-target="#viewEmployeeModal">
+                            <i class="bi bi-eye"></i>
+                        </button>
+
+                        <!-- Edit Employee Modal Button -->
+                        <button type="button"
+                            class="btn btn-sm btn-outline-primary edit-emp-btn me-1"
+                            title="Edit Employee"
+                            data-url="{% url 'edit_employee' emp.id %}"
+                            data-empid="{{ emp.emp_id }}"
+                            data-name="{{ emp.name }}"
+                            data-gender="{{ emp.gender }}"
+                            data-dept="{{ emp.department }}"
+                            data-desig="{{ emp.designation|default:'' }}"
+                            data-mobile="{{ emp.mobile }}"
+                            data-email="{{ emp.email|default:'' }}"
+                            data-active="{{ emp.is_active|yesno:'true,false' }}"
+                            data-bs-toggle="modal"
+                            data-bs-target="#editEmployeeModal">
+                            <i class="bi bi-pencil-square"></i>
+                        </button>
+
+                        <!-- Delete Employee -->
+                        <form method="POST" action="{% url 'delete_employee' emp.id %}" class="d-inline" onsubmit="return confirm('Delete employee {{ emp.name }}?');">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Employee">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-4">No employees added yet. Click "+ Add Employee" to create one.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 1. Add Employee Modal -->
+<div class="modal fade" id="addEmployeeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-light">
+                <h5 class="modal-title fw-bold"><i class="bi bi-person-plus text-primary me-2"></i>Register New Employee</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="{% url 'manage_employees' %}">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Employee ID *</label>
+                            <input type="text" name="emp_id" class="form-control text-uppercase" placeholder="EMP-101" required>
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label small fw-semibold">Full Name *</label>
+                            <input type="text" name="name" class="form-control" placeholder="Enter full name" required>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">Gender *</label>
+                            <select name="gender" class="form-select" required>
+                                <option value="Male">Male</option>
+                                <option value="Female">Female</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Department *</label>
+                            <select name="department" id="addEmpDept" class="form-select" required>
+                                <option value="">-- Select Department --</option>
+                                {% for dept in departments %}
+                                    <option value="{{ dept.name }}">{{ dept.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Designation *</label>
+                            <select name="designation" id="addEmpDesig" class="form-select" required disabled>
+                                <option value="">-- Select Department First --</option>
+                                {% for desig in designations %}
+                                    <option value="{{ desig.name }}" data-dept="{{ desig.department.name|default:'' }}">
+                                        {{ desig.name }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Mobile Number *</label>
+                            <input type="text" name="mobile" class="form-control" placeholder="10-digit mobile number" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Gmail / Email Address *</label>
+                            <input type="email" name="email" class="form-control" placeholder="employee@gmail.com" required>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm fw-semibold">Save Employee</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 2. Edit Employee Modal -->
+<div class="modal fade" id="editEmployeeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-light">
+                <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square text-primary me-2"></i>Modify Employee Details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" id="editEmployeeForm">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Employee ID *</label>
+                            <input type="text" name="emp_id" id="editEmpId" class="form-control text-uppercase" required>
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label small fw-semibold">Full Name *</label>
+                            <input type="text" name="name" id="editEmpName" class="form-control" required>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">Gender *</label>
+                            <select name="gender" id="editEmpGender" class="form-select" required>
+                                <option value="Male">Male</option>
+                                <option value="Female">Female</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Department *</label>
+                            <select name="department" id="editEmpDept" class="form-select" required>
+                                <option value="">-- Select Department --</option>
+                                {% for d in departments %}
+                                    <option value="{{ d.name }}">{{ d.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Designation *</label>
+                            <select name="designation" id="editEmpDesig" class="form-select" required>
+                                <option value="">-- Select Designation --</option>
+                                {% for dg in designations %}
+                                    <option value="{{ dg.name }}" data-dept="{{ dg.department.name|default:'' }}">{{ dg.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Mobile Number *</label>
+                            <input type="text" name="mobile" id="editEmpMobile" class="form-control" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Gmail / Email Address *</label>
+                            <input type="email" name="email" id="editEmpEmail" class="form-control" required>
+                        </div>
+
+                        <div class="col-12">
+                            <div class="form-check form-switch bg-light p-2 px-3 rounded border">
+                                <input class="form-check-input ms-0 me-2" type="checkbox" name="is_active" id="editEmpIsActive">
+                                <label class="form-check-label small fw-semibold" for="editEmpIsActive">
+                                    Employee is Present / Active (Show in Gatekeeper "To Visit" list)
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm fw-semibold">Update Employee</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 3. View Employee Details Modal -->
+<div class="modal fade" id="viewEmployeeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-light">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0" id="viewEmpName">Employee Details</h5>
+                    <span class="badge bg-dark mt-1" id="viewEmpId">EMP-000</span>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body small">
+                <div class="row g-3">
+                    <div class="col-6">
+                        <span class="text-muted d-block">Gender</span>
+                        <strong id="viewEmpGender">-</strong>
+                    </div>
+                    <div class="col-6">
+                        <span class="text-muted d-block">Availability Status</span>
+                        <strong id="viewEmpStatus">-</strong>
+                    </div>
+                    <div class="col-6">
+                        <span class="text-muted d-block">Department</span>
+                        <strong id="viewEmpDept">-</strong>
+                    </div>
+                    <div class="col-6">
+                        <span class="text-muted d-block">Designation</span>
+                        <strong id="viewEmpDesig">-</strong>
+                    </div>
+                    <div class="col-6">
+                        <span class="text-muted d-block">Mobile Number</span>
+                        <strong id="viewEmpMobile">-</strong>
+                    </div>
+                    <div class="col-6">
+                        <span class="text-muted d-block">Gmail / Email</span>
+                        <strong class="text-primary" id="viewEmpEmail">-</strong>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Add Modal: Cascading Department -> Designation
+    $('#addEmpDept').on('change', function () {
+        const selectedDept = $(this).val();
+        const desigSelect = $('#addEmpDesig');
+
+        desigSelect.val('');
+        if (!selectedDept) {
+            desigSelect.prop('disabled', true);
+            desigSelect.find('option:first').text('-- Select Department First --');
+            return;
+        }
+
+        desigSelect.prop('disabled', false);
+        desigSelect.find('option:first').text('-- Select Designation --');
+
+        desigSelect.find('option').each(function () {
+            const optionDept = $(this).data('dept');
+            if (!$(this).val() || !optionDept || optionDept === selectedDept) {
+                $(this).prop('disabled', false).show();
+            } else {
+                $(this).prop('disabled', true).hide();
+            }
+        });
+    });
+
+    // Edit Modal: Cascading Department -> Designation
+    function filterEditDesignations(selectedDept) {
+        $('#editEmpDesig option').each(function () {
+            const optionDept = $(this).data('dept');
+            if (!$(this).val() || !optionDept || optionDept === selectedDept) {
+                $(this).prop('disabled', false).show();
+            } else {
+                $(this).prop('disabled', true).hide();
+            }
+        });
+    }
+
+    $('#editEmpDept').on('change', function () {
+        $('#editEmpDesig').val('');
+        filterEditDesignations($(this).val());
+    });
+
+    // Populate Edit Modal
+    $(document).on('click', '.edit-emp-btn', function () {
+        const btn = $(this);
+        const dept = btn.data('dept');
+
+        $('#editEmployeeForm').attr('action', btn.data('url'));
+        $('#editEmpId').val(btn.data('empid'));
+        $('#editEmpName').val(btn.data('name'));
+        $('#editEmpGender').val(btn.data('gender') || 'Male');
+        $('#editEmpDept').val(dept);
+        filterEditDesignations(dept);
+        $('#editEmpDesig').val(btn.data('desig'));
+        $('#editEmpMobile').val(btn.data('mobile'));
+        $('#editEmpEmail').val(btn.data('email'));
+        $('#editEmpIsActive').prop('checked', btn.data('active') === true || btn.data('active') === 'true');
+    });
+
+    // Populate View Details Modal
+    $(document).on('click', '.view-emp-btn', function () {
+        const btn = $(this);
+        $('#viewEmpId').text(btn.data('empid'));
+        $('#viewEmpName').text(btn.data('name'));
+        $('#viewEmpGender').text(btn.data('gender'));
+        $('#viewEmpStatus').text(btn.data('active'));
+        $('#viewEmpDept').text(btn.data('dept'));
+        $('#viewEmpDesig').text(btn.data('desig'));
+        $('#viewEmpMobile').text(btn.data('mobile'));
+        $('#viewEmpEmail').text(btn.data('email'));
+    });
+
+    // Live Search & Attendance Status Filter
+    function filterEmployees() {
+        const value = $('#searchEmpMaster').val().toLowerCase();
+        const attFilter = $('#statusEmpFilter').val();
+
+        $('#empMasterTable tbody tr').each(function () {
+            const matchesText = $(this).text().toLowerCase().indexOf(value) > -1;
+            const rowAtt = $(this).data('att');
+            const matchesAtt = (attFilter === 'ALL') || (rowAtt === attFilter);
+            $(this).toggle(matchesText && matchesAtt);
+        });
+    }
+
+    $('#searchEmpMaster').on('keyup', filterEmployees);
+    $('#statusEmpFilter').on('change', filterEmployees);
+</script>
+{% endblock %}

@@ -1,0 +1,648 @@
+{% extends 'visitors/base.html' %}
+
+{% block title %}{% if request.user.is_superuser %}Admin Overview Dashboard{% else %}Gatekeeper Shift Dashboard{% endif %}{% endblock %}
+{% block page_heading %}{% if request.user.is_superuser %}Admin Analytics & Live Approval Overview{% else %}Gatekeeper Shift Overview ({{ gk_profile.gate_number|default:"Main Gate" }}){% endif %}{% endblock %}
+
+{% block content %}
+<!-- Top Action Bar -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div class="d-flex align-items-center gap-2">
+        <span class="badge bg-dark px-3 py-2">
+            <i class="bi bi-person-circle me-1"></i>
+            {% if request.user.is_superuser %}
+                Admin: {{ request.user.first_name|default:request.user.username }}
+            {% else %}
+                Gatekeeper: {{ request.user.first_name|default:request.user.username }} ({{ gk_profile.shift|default:"Day Shift" }})
+            {% endif %}
+        </span>
+        {% comment %} <span class="badge bg-light text-success border px-2 py-2"><i class="bi bi-broadcast me-1"></i>Live Sync (3s)</span> {% endcomment %}
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'index' %}" class="btn btn-sm btn-primary fw-semibold">
+            <i class="bi bi-door-open me-1"></i>
+            {% if request.user.is_superuser %}Open Visitor Register{% else %}New Visitor Request / Mark IN-OUT{% endif %}
+        </a>
+        {% if request.user.is_superuser or gk_profile.can_manage_employees %}
+        <a href="{% url 'manage_employees' %}" class="btn btn-sm btn-outline-dark fw-semibold">
+            <i class="bi bi-people me-1"></i> Manage Employees
+        </a>
+        {% endif %}
+    </div>
+</div>
+
+<!-- ================= KPI SUMMARY CARDS ================= -->
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-2">
+        <div class="card card-box p-3 border-start border-4 border-warning h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <small class="text-muted fw-bold d-block">PENDING</small>
+                    <h2 class="fw-bold text-warning mb-0 mt-1" id="ovPendingCount">{{ pending_count }}</h2>
+                </div>
+                <div class="bg-warning bg-opacity-10 text-warning rounded-3 p-2">
+                    <i class="bi bi-hourglass-split fs-5"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-2">
+        <div class="card card-box p-3 border-start border-4 border-info h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <small class="text-muted fw-bold d-block">APPROVED</small>
+                    <h2 class="fw-bold text-info mb-0 mt-1" id="ovApprovedCount">{{ approved_count }}</h2>
+                </div>
+                <div class="bg-info bg-opacity-10 text-info rounded-3 p-2">
+                    <i class="bi bi-check2-circle fs-5"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-box p-3 border-start border-4 border-primary h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <small class="text-muted fw-bold d-block">GUESTS INSIDE NOW</small>
+                    <h2 class="fw-bold text-primary mb-0 mt-1" id="ovGuestsIn">{{ guests_in_count }}</h2>
+                </div>
+                <div class="bg-primary bg-opacity-10 text-primary rounded-3 p-3">
+                    <i class="bi bi-person-walking fs-4"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-2">
+        <div class="card card-box p-3 border-start border-4 border-danger h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <small class="text-muted fw-bold d-block">OVERSTAY (&gt;3H)</small>
+                    <h2 class="fw-bold text-danger mb-0 mt-1" id="ovOverstayCount">0</h2>
+                </div>
+                <div class="bg-danger bg-opacity-10 text-danger rounded-3 p-2">
+                    <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-box p-3 border-start border-4 border-success h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <small class="text-muted fw-bold d-block">{% if request.user.is_superuser %}TODAY'S VISITORS{% else %}MY REQUESTS TODAY{% endif %}</small>
+                    <h2 class="fw-bold text-success mb-0 mt-1" id="ovFourthCard">{% if request.user.is_superuser %}{{ today_guests_count }}{% else %}{{ my_today_requests }}{% endif %}</h2>
+                </div>
+                <div class="bg-success bg-opacity-10 text-success rounded-3 p-3">
+                    <i class="bi bi-calendar-check fs-4"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ================= LIVE OVERSTAY ALERTS BOX ================= -->
+<div id="ovOverstayBox" class="card card-box p-4 mb-4 border-start border-4 border-danger d-none">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="fw-bold text-danger mb-0">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>Active Overstay Alerts (&gt;3 Hours)
+        </h6>
+        <a href="{% url 'index' %}" class="btn btn-sm btn-outline-danger fw-semibold">Resolve in Register →</a>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle small mb-0">
+            <thead class="table-danger">
+                <tr>
+                    <th>Visitor</th>
+                    <th>Person Visited</th>
+                    <th class="text-end">Duration</th>
+                </tr>
+            </thead>
+            <tbody id="ovOverstayBody"></tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ================= LIVE PENDING APPROVALS QUEUE ================= -->
+<div class="card card-box p-4 mb-4 border-start border-4 border-warning">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="fw-bold mb-0">
+            <i class="bi bi-bell-fill text-warning me-2"></i>
+            {% if request.user.is_superuser %}Live Visitor Approval Queue{% else %}Requests Waiting for Admin Approval{% endif %}
+        </h6>
+        <a href="{% url 'index' %}" class="small fw-semibold text-decoration-none">Open Full Register →</a>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle small mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Visitor</th>
+                    <th>To Visit</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody id="ovPendingBody">
+                {% for g in pending_visitors %}
+                <tr>
+                    <td>
+                        <div class="fw-bold text-dark">{{ g.name }}</div>
+                        <small class="text-muted">{{ g.mobile }}</small>
+                    </td>
+                    <td>{{ g.to_visit }}</td>
+                    <td class="text-end text-nowrap">
+                        {% if request.user.is_superuser %}
+                            <button class="btn btn-sm btn-success ov-decision-btn me-1" data-action="approve" data-id="{{ g.id }}" data-name="{{ g.name }}">
+                                Approve
+                            </button>
+                            <button class="btn btn-sm btn-outline-danger ov-decision-btn me-1" data-action="reject" data-id="{{ g.id }}" data-name="{{ g.name }}">
+                                Reject
+                            </button>
+                        {% else %}
+                            <span class="badge bg-warning text-dark me-1">Waiting</span>
+                        {% endif %}
+                        <button type="button" class="btn btn-sm btn-outline-dark ov-view-btn"
+                            data-id="{{ g.id }}"
+                            data-name="{{ g.name }}"
+                            data-mobile="{{ g.mobile }}"
+                            data-tovisit="{{ g.to_visit }}"
+                            data-purpose="{{ g.purpose }}"
+                            data-vehicle="{{ g.vehicle_number|default:'No Vehicle' }}"
+                            data-req="{{ g.requested_at|date:'h:i A' }}"
+                            data-addedby="{{ g.added_by.first_name|default:g.added_by.username }}">
+                            <i class="bi bi-eye"></i>
+                        </button>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="3" class="text-center text-muted py-3">No pending visitor approvals right now.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if request.user.is_superuser %}
+<!-- Admin Master Directory Summary Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <a href="{% url 'manage_employees' %}" class="text-decoration-none">
+            <div class="card card-box p-3 d-flex flex-row justify-content-between align-items-center">
+                <div>
+                    <span class="text-muted small fw-semibold">Registered Employees</span>
+                    <h4 class="fw-bold text-dark mb-0">{{ total_employees }}</h4>
+                </div>
+                <span class="badge bg-dark">Manage <i class="bi bi-arrow-right ms-1"></i></span>
+            </div>
+        </a>
+    </div>
+    <div class="col-md-4">
+        <a href="{% url 'manage_departments' %}" class="text-decoration-none">
+            <div class="card card-box p-3 d-flex flex-row justify-content-between align-items-center">
+                <div>
+                    <span class="text-muted small fw-semibold">Active Departments</span>
+                    <h4 class="fw-bold text-dark mb-0">{{ total_departments }}</h4>
+                </div>
+                <span class="badge bg-primary">Manage <i class="bi bi-arrow-right ms-1"></i></span>
+            </div>
+        </a>
+    </div>
+    <div class="col-md-4">
+        <a href="{% url 'manage_gatekeepers' %}" class="text-decoration-none">
+            <div class="card card-box p-3 d-flex flex-row justify-content-between align-items-center">
+                <div>
+                    <span class="text-muted small fw-semibold">Gatekeeper Accounts</span>
+                    <h4 class="fw-bold text-dark mb-0">{{ total_gatekeepers }}</h4>
+                </div>
+                <span class="badge bg-success">Manage <i class="bi bi-arrow-right ms-1"></i></span>
+            </div>
+        </a>
+    </div>
+</div>
+{% endif %}
+
+<!-- ================= VISUAL CHARTS ROW ================= -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-8">
+        <div class="card card-box p-4 h-100">
+            {% if request.user.is_superuser %}
+                <h6 class="fw-bold mb-3"><i class="bi bi-bar-chart-line text-primary me-2"></i>Last 7 Days Visitor Requests (Approved vs Rejected)</h6>
+                <div style="height: 280px;">
+                    <canvas id="adminTrendChart"></canvas>
+                </div>
+            {% else %}
+                <h6 class="fw-bold mb-3"><i class="bi bi-clock-history text-primary me-2"></i>Today's Hourly Visitor Requests ({{ gk_profile.gate_number|default:"Main Gate" }})</h6>
+                <div style="height: 280px;">
+                    <canvas id="gkHourlyChart"></canvas>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card card-box p-4 h-100">
+            <h6 class="fw-bold mb-3"><i class="bi bi-pie-chart text-info me-2"></i>{% if request.user.is_superuser %}Visitor Purpose (Last 30 Days){% else %}Today's Visitor Purpose Split{% endif %}</h6>
+            <div style="height: 280px;">
+                <canvas id="purposePieChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if request.user.is_superuser %}
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="card card-box p-4 h-100">
+            <h6 class="fw-bold mb-3"><i class="bi bi-diagram-3 text-success me-2"></i>Employees by Department</h6>
+            <div style="height: 250px;">
+                <canvas id="deptDoughnutChart"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="card card-box p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold mb-0"><i class="bi bi-activity text-primary me-2"></i>Recent Visitor Activity</h6>
+                <a href="{% url 'index' %}" class="small text-decoration-none fw-semibold">View All →</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle small mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Visitor</th>
+                            <th>To Visit</th>
+                            <th class="text-end">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ovRecentBody">
+                        {% for g in recent_guests %}
+                        <tr>
+                            <td>
+                                <div class="fw-semibold text-dark">{{ g.name }}</div>
+                                <small class="text-muted">{{ g.mobile }}</small>
+                            </td>
+                            <td>{{ g.to_visit }}</td>
+                            <td class="text-end">
+                                {% if g.status == 'PENDING' %}<span class="badge bg-warning text-dark">Pending</span>
+                                {% elif g.status == 'APPROVED' %}<span class="badge bg-info text-dark">Approved</span>
+                                {% elif g.status == 'IN' %}<span class="badge bg-primary">Inside</span>
+                                {% elif g.status == 'OUT' %}<span class="badge bg-secondary">OUT</span>
+                                {% else %}<span class="badge bg-danger">Rejected</span>{% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="3" class="text-center text-muted py-3">No visitor records yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Admin: Approve / Reject Modal on Overview Dashboard -->
+<div class="modal fade" id="ovDecisionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-light">
+                <h5 class="modal-title fw-bold" id="ovModalTitle">Approve Visitor</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="ovDecisionForm">
+                <div class="modal-body">
+                    <input type="hidden" id="ovVisitorId">
+                    <input type="hidden" id="ovActionType">
+                    <p class="small mb-2" id="ovVisitorLabel"></p>
+                    <label class="form-label small fw-semibold" id="ovRemarkLabel">Remark / Instruction</label>
+                    <input type="text" id="ovRemarkInput" class="form-control" placeholder="e.g. Send to 2nd Floor">
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm fw-semibold" id="ovSubmitBtn">Confirm</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Pending Request Details View Modal -->
+<div class="modal fade" id="ovViewDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-light">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0" id="ovDetName">Visitor Details</h5>
+                    <small class="text-muted">Pending Approval Request</small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body small">
+                <div class="row g-2">
+                    <div class="col-6">
+                        <span class="text-muted d-block">Mobile</span>
+                        <strong id="ovDetMobile">-</strong>
+                    </div>
+                    <div class="col-6">
+                        <span class="text-muted d-block">Requested At</span>
+                        <strong id="ovDetReq">-</strong>
+                    </div>
+                    <div class="col-6">
+                        <span class="text-muted d-block">To Visit</span>
+                        <strong id="ovDetToVisit">-</strong>
+                    </div>
+                    <div class="col-6">
+                        <span class="text-muted d-block">Purpose</span>
+                        <strong id="ovDetPurpose">-</strong>
+                    </div>
+                    <div class="col-6">
+                        <span class="text-muted d-block">Vehicle</span>
+                        <span class="badge bg-light text-dark border" id="ovDetVehicle">No Vehicle</span>
+                    </div>
+                    <div class="col-6">
+                        <span class="text-muted d-block">Requested By</span>
+                        <strong id="ovDetAddedBy">-</strong>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-light justify-content-between">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                {% if request.user.is_superuser %}
+                <div id="ovDetActions"></div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+{{ trend_labels|json_script:"trend-labels" }}
+{{ trend_entered|json_script:"trend-entered" }}
+{{ trend_rejected|json_script:"trend-rejected" }}
+{{ dept_labels|json_script:"dept-labels" }}
+{{ dept_counts|json_script:"dept-counts" }}
+{{ purpose_labels|json_script:"purpose-labels" }}
+{{ purpose_counts|json_script:"purpose-counts" }}
+{{ hourly_labels|json_script:"hourly-labels" }}
+{{ hourly_counts|json_script:"hourly-counts" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    const isAdmin = {{ request.user.is_superuser|yesno:"true,false" }};
+    const palette = ['#2563eb', '#16a34a', '#0891b2', '#d97706', '#dc2626', '#7c3aed', '#475569'];
+
+    const purposeChartInstance = new Chart(document.getElementById('purposePieChart'), {
+        type: 'pie',
+        data: {
+            labels: JSON.parse(document.getElementById('purpose-labels').textContent),
+            datasets: [{
+                data: JSON.parse(document.getElementById('purpose-counts').textContent),
+                backgroundColor: palette,
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom' } }
+        }
+    });
+
+    if (isAdmin) {
+        new Chart(document.getElementById('adminTrendChart'), {
+            type: 'bar',
+            data: {
+                labels: JSON.parse(document.getElementById('trend-labels').textContent),
+                datasets: [
+                    {
+                        label: 'Approved / Entered',
+                        data: JSON.parse(document.getElementById('trend-entered').textContent),
+                        backgroundColor: '#2563eb',
+                        borderRadius: 6
+                    },
+                    {
+                        label: 'Rejected',
+                        data: JSON.parse(document.getElementById('trend-rejected').textContent),
+                        backgroundColor: '#dc2626',
+                        borderRadius: 6
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+            }
+        });
+
+        new Chart(document.getElementById('deptDoughnutChart'), {
+            type: 'doughnut',
+            data: {
+                labels: JSON.parse(document.getElementById('dept-labels').textContent),
+                datasets: [{
+                    data: JSON.parse(document.getElementById('dept-counts').textContent),
+                    backgroundColor: palette,
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: 'bottom' } }
+            }
+        });
+    } else {
+        new Chart(document.getElementById('gkHourlyChart'), {
+            type: 'line',
+            data: {
+                labels: JSON.parse(document.getElementById('hourly-labels').textContent),
+                datasets: [{
+                    label: 'Visitor Requests per Hour',
+                    data: JSON.parse(document.getElementById('hourly-counts').textContent),
+                    borderColor: '#2563eb',
+                    backgroundColor: 'rgba(37, 99, 235, 0.12)',
+                    fill: true,
+                    tension: 0.35,
+                    pointRadius: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+            }
+        });
+    }
+
+    function syncOverview() {
+        $.get('/vms/overview-sync/', function (res) {
+            $('#ovPendingCount').text(res.pending_count);
+            $('#ovApprovedCount').text(res.approved_count);
+            $('#ovGuestsIn').text(res.guests_in);
+            $('#ovOverstayCount').text(res.overstay_count || 0);
+            $('#ovFourthCard').text(isAdmin ? res.today_guests : res.my_today_requests);
+
+            purposeChartInstance.data.labels = res.purpose_labels;
+            purposeChartInstance.data.datasets[0].data = res.purpose_counts;
+            purposeChartInstance.update('none');
+
+            if (res.overstay_visitors && res.overstay_visitors.length > 0) {
+                $('#ovOverstayBox').removeClass('d-none');
+                const oBody = $('#ovOverstayBody').empty();
+                res.overstay_visitors.forEach(v => {
+                    oBody.append(`
+                        <tr>
+                            <td><strong class="text-danger">${v.name}</strong><br><small class="text-muted">${v.mobile}</small></td>
+                            <td>${v.to_visit}</td>
+                            <td class="text-end"><span class="badge bg-danger">${v.duration}</span></td>
+                        </tr>
+                    `);
+                });
+            } else {
+                $('#ovOverstayBox').addClass('d-none');
+            }
+
+            const pBody = $('#ovPendingBody').empty();
+            if (res.pending_visitors.length === 0) {
+                pBody.append('<tr><td colspan="3" class="text-center text-muted py-3">No pending visitor approvals right now.</td></tr>');
+            } else {
+                res.pending_visitors.forEach(g => {
+                    const actionHtml = isAdmin
+                        ? `<button class="btn btn-sm btn-success ov-decision-btn me-1" data-action="approve" data-id="${g.id}" data-name="${g.name}">Approve</button>
+                           <button class="btn btn-sm btn-outline-danger ov-decision-btn me-1" data-action="reject" data-id="${g.id}" data-name="${g.name}">Reject</button>`
+                        : `<span class="badge bg-warning text-dark me-1">Waiting</span>`;
+                    pBody.append(`
+                        <tr>
+                            <td><div class="fw-bold text-dark">${g.name}</div><small class="text-muted">${g.mobile}</small></td>
+                            <td>${g.to_visit}</td>
+                            <td class="text-end text-nowrap">
+                                ${actionHtml}
+                                <button type="button" class="btn btn-sm btn-outline-dark ov-view-btn"
+                                    data-id="${g.id}"
+                                    data-name="${g.name}"
+                                    data-mobile="${g.mobile}"
+                                    data-tovisit="${g.to_visit}"
+                                    data-purpose="${g.purpose}"
+                                    data-vehicle="${g.vehicle}"
+                                    data-req="${g.requested_at}"
+                                    data-addedby="${g.added_by}">
+                                    <i class="bi bi-eye"></i>
+                                </button>
+                            </td>
+                        </tr>
+                    `);
+                });
+            }
+
+            if ($('#ovRecentBody').length) {
+                const rBody = $('#ovRecentBody').empty();
+                if (res.recent_guests.length === 0) {
+                    rBody.append('<tr><td colspan="3" class="text-center text-muted py-3">No visitor records yet.</td></tr>');
+                } else {
+                    res.recent_guests.forEach(g => {
+                        const badgeMap = {
+                            'PENDING': '<span class="badge bg-warning text-dark">Pending</span>',
+                            'APPROVED': '<span class="badge bg-info text-dark">Approved</span>',
+                            'IN': '<span class="badge bg-primary">Inside</span>',
+                            'OUT': '<span class="badge bg-secondary">OUT</span>',
+                            'REJECTED': '<span class="badge bg-danger">Rejected</span>'
+                        };
+                        rBody.append(`
+                            <tr>
+                                <td><div class="fw-semibold text-dark">{{ g.name }}</div><small class="text-muted">{{ g.mobile }}</small></td>
+                                <td>{{ g.to_visit }}</td>
+                                <td class="text-end">${badgeMap[g.status] || g.status}</td>
+                            </tr>
+                        `);
+                    });
+                }
+            }
+        });
+    }
+
+    $(document).on('click', '.ov-view-btn', function () {
+        const btn = $(this);
+        const id = btn.data('id');
+        const name = btn.data('name');
+
+        $('#ovDetName').text(name);
+        $('#ovDetMobile').text(btn.data('mobile'));
+        $('#ovDetReq').text(btn.data('req'));
+        $('#ovDetToVisit').text(btn.data('tovisit'));
+        $('#ovDetPurpose').text(btn.data('purpose'));
+        $('#ovDetVehicle').text(btn.data('vehicle'));
+        $('#ovDetAddedBy').text(btn.data('addedby'));
+
+        if ($('#ovDetActions').length) {
+            $('#ovDetActions').html(`
+                <button class="btn btn-sm btn-success ov-decision-btn me-1" data-action="approve" data-id="${id}" data-name="${name}">Approve</button>
+                <button class="btn btn-sm btn-outline-danger ov-decision-btn" data-action="reject" data-id="${id}" data-name="${name}">Reject</button>
+            `);
+        }
+
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('ovViewDetailModal')).show();
+    });
+
+    $(document).ready(function () {
+        syncOverview();
+        setInterval(function () {
+            if ($('.modal.show').length === 0) {
+                syncOverview();
+            }
+        }, 3000);
+
+        if (isAdmin) {
+            $(document).on('click', '.ov-decision-btn', function () {
+                const viewModal = bootstrap.Modal.getInstance(document.getElementById('ovViewDetailModal'));
+                if (viewModal) viewModal.hide();
+
+                const action = $(this).data('action');
+                const id = $(this).data('id');
+                const name = $(this).data('name');
+
+                $('#ovVisitorId').val(id);
+                $('#ovActionType').val(action);
+
+                if (action === 'approve') {
+                    $('#ovModalTitle').html('<i class="bi bi-check-circle-fill text-success me-2"></i>Approve Visitor Entry');
+                    $('#ovVisitorLabel').html(`Allow entry for <strong>${name}</strong>?`);
+                    $('#ovRemarkLabel').text('Instruction / Note for Gatekeeper (Optional)');
+                    $('#ovRemarkInput').val('').attr('placeholder', 'e.g. Send to 2nd Floor Cabin');
+                    $('#ovSubmitBtn').removeClass('btn-danger').addClass('btn-success').text('Approve Entry');
+                } else {
+                    $('#ovModalTitle').html('<i class="bi bi-x-circle-fill text-danger me-2"></i>Reject Visitor Entry');
+                    $('#ovVisitorLabel').html(`Deny entry for <strong>${name}</strong>?`);
+                    $('#ovRemarkLabel').text('Reason for Rejection');
+                    $('#ovRemarkInput').val('Entry Denied').attr('placeholder', 'Enter rejection reason');
+                    $('#ovSubmitBtn').removeClass('btn-success').addClass('btn-danger').text('Reject Entry');
+                }
+
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('ovDecisionModal')).show();
+            });
+
+            $('#ovDecisionForm').on('submit', function (e) {
+                e.preventDefault();
+                const id = $('#ovVisitorId').val();
+                const action = $('#ovActionType').val();
+                const remark = $('#ovRemarkInput').val();
+                const endpoint = action === 'approve' ? `/vms/guest/approve/${id}/` : `/vms/guest/reject/${id}/`;
+
+                $.post(endpoint, { remark: remark }, function () {
+                    const modalInstance = bootstrap.Modal.getInstance(document.getElementById('ovDecisionModal'));
+                    if (modalInstance) modalInstance.hide();
+
+                    notify(
+                        action === 'approve' ? 'Visitor approved! Gatekeeper notified.' : 'Visitor request rejected.',
+                        action === 'approve' ? 'success' : 'danger'
+                    );
+                    syncOverview();
+                }).fail(function (xhr) {
+                    notify(xhr.responseJSON?.error || 'Action failed!', 'danger');
+                });
+            });
+        }
+    });
+</script>
+{% endblock %}
