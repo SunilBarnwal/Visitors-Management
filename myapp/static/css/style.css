@@ -24,9 +24,10 @@ body {
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: 1.12rem;
+    font-size: 1.05rem;
     font-weight: 700;
     color: #ffffff;
+    white-space: nowrap;
     padding: 4px 10px 14px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
@@ -70,7 +71,10 @@ body {
 /* ================= CARDS & UTILITIES ================= */
 .card-box {
     background: #ffffff;
-    border: 1px solid #e2e8f0;
+    border-top: 1px solid #e2e8f0 !important;
+    border-right: 1px solid #e2e8f0 !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+    border-left-width: 4px;
     border-radius: 12px;
     box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
 }
