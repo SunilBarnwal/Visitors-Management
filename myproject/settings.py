@@ -25,7 +25,8 @@ SECRET_KEY = "django-insecure-jl!fgzxi1%azuy!4s7l37&pax*7b#3^h(4x&e4#!%y419idp5e
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = ["*"]
+ALLOWED_HOSTS = ["*",'visitors-management-9tim.onrender.com']
+CSRF_TRUSTED_ORIGINS = ['https://visitors-management-9tim.onrender.com']
 
 
 # Application definition
