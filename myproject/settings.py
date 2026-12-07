@@ -161,6 +161,6 @@ LOGOUT_REDIRECT_URL = 'login'
 # 1. Browser close karte hi session expire ho jayega (Next time open karne par login maangega)
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 
-# 2. Session Cookie ko sirf current browser tab/session tak seemit rakhne ke liye
-SESSION_COOKIE_AGE = 1800  # 30 minutes (1800 seconds) inactivity ke baad auto-logout
-SESSION_SAVE_EVERY_REQUEST = True  # Jab tak user active hai session chalta rahega
+# 2. Session Cookie age 30 minutes (1800 seconds)
+SESSION_COOKIE_AGE = 1800
+SESSION_SAVE_EVERY_REQUEST = False  # Background polling se session reset nahi hoga

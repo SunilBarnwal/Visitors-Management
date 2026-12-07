@@ -280,7 +280,26 @@
         $('#liveClock').text(new Date().toLocaleTimeString());
         setInterval(() => $('#liveClock').text(new Date().toLocaleTimeString()), 1000);
 
-        // Global Live Notification Monitor
+        // ================= AUTO-LOGOUT AFTER 30 MINUTES OF INACTIVITY =================
+        // (Does NOT logout on browser tab switch; checks real user activity)
+        const INACTIVITY_LIMIT_MS = 30 * 60 * 1000; // 30 Minutes
+        let lastUserActivityTime = Date.now();
+
+        function resetInactivityTimer() {
+            lastUserActivityTime = Date.now();
+        }
+
+        ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'].forEach(evt => {
+            document.addEventListener(evt, resetInactivityTimer, { passive: true });
+        });
+
+        setInterval(function () {
+            if (Date.now() - lastUserActivityTime >= INACTIVITY_LIMIT_MS) {
+                window.location.href = "{% url 'logout' %}";
+            }
+        }, 15000); // Check every 15 seconds
+
+        // ================= GLOBAL LIVE NOTIFICATION MONITOR =================
         const globalIsAdmin = {{ request.user.is_superuser|yesno:"true,false" }};
         let prevPendingGlobal = null;
         let prevApprovedGlobal = null;
