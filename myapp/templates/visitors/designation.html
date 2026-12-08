@@ -4,16 +4,19 @@
 {% block page_heading %}Designation Master{% endblock %}
 
 {% block content %}
-<div class="card card-box p-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+<div class="card card-box p-3 p-md-4">
+    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-stretch align-items-lg-center gap-2 mb-3">
         <h5 class="fw-bold mb-0">All Designations ({{ designations.count }})</h5>
-        <div class="d-flex gap-2">
-            <input type="text" id="searchDesigTable" class="form-control form-control-sm" style="width: 240px;" placeholder="Search designation or dept...">
+        
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <input type="text" id="searchDesigTable" class="form-control form-control-sm flex-grow-1" style="min-width: 160px; max-width: 240px;" placeholder="Search designation or dept...">
+            
             <button type="button" class="btn btn-sm btn-primary fw-semibold text-nowrap" data-bs-toggle="modal" data-bs-target="#addDesigModal">
                 <i class="bi bi-plus-circle me-1"></i> Add Designation
             </button>
+            
             <div class="dropdown">
-                <button class="btn btn-sm btn-success dropdown-toggle fw-semibold" type="button" data-bs-toggle="dropdown">
+                <button class="btn btn-sm btn-success dropdown-toggle fw-semibold text-nowrap" type="button" data-bs-toggle="dropdown">
                     <i class="bi bi-download me-1"></i> Export
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end shadow-sm">
@@ -33,28 +36,28 @@
     {% endif %}
 
     <div class="table-responsive">
-        <table class="table table-hover align-middle small" id="desigTable">
+        <table class="table table-hover align-middle small mb-0" id="desigTable">
             <thead class="table-light">
                 <tr>
-                    <th style="width: 60px;">#</th>
+                    <th style="width: 50px;">#</th>
                     <th>Department</th>
                     <th>Designation Title</th>
                     <th>Description</th>
-                    <th class="text-end" style="width: 120px;">Action</th>
+                    <th class="text-end" style="width: 110px;">Action</th>
                 </tr>
             </thead>
             <tbody>
                 {% for desig in designations %}
                 <tr>
                     <td>{{ forloop.counter }}</td>
-                    <td>
+                    <td class="text-nowrap">
                         {% if desig.department %}
                             <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">{{ desig.department.name }}</span>
                         {% else %}
                             <span class="badge bg-secondary-subtle text-dark">General</span>
                         {% endif %}
                     </td>
-                    <td class="fw-bold text-dark">{{ desig.name }}</td>
+                    <td class="fw-bold text-dark text-nowrap">{{ desig.name }}</td>
                     <td class="text-muted">{{ desig.description|default:"-" }}</td>
                     <td class="text-end text-nowrap">
                         <button type="button" class="btn btn-sm btn-outline-primary edit-desig-btn me-1"
@@ -83,7 +86,7 @@
 
 <!-- Add Designation Modal -->
 <div class="modal fade" id="addDesigModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down">
         <div class="modal-content border-0 shadow">
             <div class="modal-header bg-light">
                 <h5 class="modal-title fw-bold"><i class="bi bi-award text-primary me-2"></i>Add New Designation</h5>
@@ -121,7 +124,7 @@
 
 <!-- Edit Designation Modal -->
 <div class="modal fade" id="editDesigModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down">
         <div class="modal-content border-0 shadow">
             <div class="modal-header bg-light">
                 <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square text-primary me-2"></i>Edit Designation</h5>

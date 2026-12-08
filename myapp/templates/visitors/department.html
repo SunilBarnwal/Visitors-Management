@@ -4,42 +4,45 @@
 {% block page_heading %}Department Master{% endblock %}
 
 {% block content %}
-<div class="card card-box p-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+<div class="card card-box p-3 p-md-4">
+    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-stretch align-items-lg-center gap-2 mb-3">
         <h5 class="fw-bold mb-0">All Departments ({{ departments.count }})</h5>
-        <div class="d-flex gap-2">
-            <input type="text" id="searchDeptTable" class="form-control form-control-sm" style="width: 240px;" placeholder="Search department...">
+        
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <input type="text" id="searchDeptTable" class="form-control form-control-sm flex-grow-1" style="min-width: 160px; max-width: 240px;" placeholder="Search department...">
+            
             <button type="button" class="btn btn-sm btn-primary fw-semibold text-nowrap" data-bs-toggle="modal" data-bs-target="#addDeptModal">
                 <i class="bi bi-plus-circle me-1"></i> Add Department
             </button>
+            
             <div class="dropdown">
-            <button class="btn btn-sm btn-success dropdown-toggle fw-semibold" type="button" data-bs-toggle="dropdown">
-                <i class="bi bi-download me-1"></i> Export
-            </button>
-            <ul class="dropdown-menu dropdown-menu-end shadow-sm">
-                <li><a class="dropdown-item" href="{% url 'export_master_data' 'departments' %}?format=excel"><i class="bi bi-file-earmark-excel text-success me-2"></i> Excel (.xlsx)</a></li>
-                <li><a class="dropdown-item" href="{% url 'export_master_data' 'departments' %}?format=pdf"><i class="bi bi-file-earmark-pdf text-danger me-2"></i> PDF (.pdf)</a></li>
-                <li><a class="dropdown-item" href="{% url 'export_master_data' 'departments' %}?format=csv"><i class="bi bi-filetype-csv text-primary me-2"></i> CSV (.csv)</a></li>
-            </ul>
-        </div>
+                <button class="btn btn-sm btn-success dropdown-toggle fw-semibold text-nowrap" type="button" data-bs-toggle="dropdown">
+                    <i class="bi bi-download me-1"></i> Export
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                    <li><a class="dropdown-item" href="{% url 'export_master_data' 'departments' %}?format=excel"><i class="bi bi-file-earmark-excel text-success me-2"></i> Excel (.xlsx)</a></li>
+                    <li><a class="dropdown-item" href="{% url 'export_master_data' 'departments' %}?format=pdf"><i class="bi bi-file-earmark-pdf text-danger me-2"></i> PDF (.pdf)</a></li>
+                    <li><a class="dropdown-item" href="{% url 'export_master_data' 'departments' %}?format=csv"><i class="bi bi-filetype-csv text-primary me-2"></i> CSV (.csv)</a></li>
+                </ul>
+            </div>
         </div>
     </div>
 
     <div class="table-responsive">
-        <table class="table table-hover align-middle small" id="deptTable">
+        <table class="table table-hover align-middle small mb-0" id="deptTable">
             <thead class="table-light">
                 <tr>
-                    <th style="width: 60px;">#</th>
+                    <th style="width: 50px;">#</th>
                     <th>Department Name</th>
                     <th>Description</th>
-                    <th class="text-end" style="width: 120px;">Action</th>
+                    <th class="text-end" style="width: 110px;">Action</th>
                 </tr>
             </thead>
             <tbody>
                 {% for dept in departments %}
                 <tr>
                     <td>{{ forloop.counter }}</td>
-                    <td class="fw-bold text-dark">{{ dept.name }}</td>
+                    <td class="fw-bold text-dark text-nowrap">{{ dept.name }}</td>
                     <td class="text-muted">{{ dept.description|default:"-" }}</td>
                     <td class="text-end text-nowrap">
                         <button type="button" class="btn btn-sm btn-outline-primary edit-dept-btn me-1"
@@ -67,7 +70,7 @@
 
 <!-- Add Department Modal -->
 <div class="modal fade" id="addDeptModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down">
         <div class="modal-content border-0 shadow">
             <div class="modal-header bg-light">
                 <h5 class="modal-title fw-bold"><i class="bi bi-diagram-3 text-primary me-2"></i>Add New Department</h5>
@@ -96,7 +99,7 @@
 
 <!-- Edit Department Modal -->
 <div class="modal fade" id="editDeptModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down">
         <div class="modal-content border-0 shadow">
             <div class="modal-header bg-light">
                 <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square text-primary me-2"></i>Edit Department</h5>

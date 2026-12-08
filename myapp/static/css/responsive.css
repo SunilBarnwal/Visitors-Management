@@ -111,11 +111,32 @@ html, body {
         font-size: 1.45rem;
     }
 
-    /* Filter & Action Toolbars (Index / Master Pages) */
+    /* Filter & Action Toolbars (Index & All Master Pages) */
     #statusFilter,
     #searchGuest,
-    #searchGkPerm {
+    #searchGkPerm,
+    #searchDeptTable,
+    #searchDesigTable,
+    #searchEmpTable,
+    #searchPurposeTable,
+    #searchGkTable {
         width: 100% !important;
+        max-width: 100% !important;
+    }
+
+    /* Wrap Master Card Header Action Controls on Mobile */
+    .card-box > .d-flex > .d-flex {
+        width: 100%;
+        flex-wrap: wrap;
+    }
+
+    .card-box > .d-flex > .d-flex > .btn,
+    .card-box > .d-flex > .d-flex > .dropdown {
+        flex: 1 1 auto;
+    }
+
+    .card-box > .d-flex > .d-flex > .dropdown > .btn {
+        width: 100%;
     }
 
     .custom-date-box {
