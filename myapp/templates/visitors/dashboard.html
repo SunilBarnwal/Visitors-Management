@@ -139,6 +139,7 @@
                 <tr>
                     <th>Visitor</th>
                     <th>To Visit</th>
+                    <th>Purpose</th>
                     <th class="text-end">Action</th>
                 </tr>
             </thead>
@@ -150,6 +151,7 @@
                         <small class="text-muted">{{ g.mobile }}</small>
                     </td>
                     <td>{{ g.to_visit }}</td>
+                    <td>{{ g.purpose|default:"-" }}</td>
                     <td class="text-end text-nowrap">
                         {% if request.user.is_superuser %}
                             <button class="btn btn-sm btn-success ov-decision-btn me-1" data-action="approve" data-id="{{ g.id }}" data-name="{{ g.name }}">

@@ -248,7 +248,16 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-semibold">Mobile Number *</label>
-                            <input type="text" name="mobile" class="form-control" placeholder="10-digit mobile" required>
+                            <input type="text" 
+                            name="mobile" 
+                            class="form-control" 
+                            placeholder="10-digit mobile"
+                            maxlength="10"
+                            pattern="[0-9]{10}"
+                            inputmode="numeric"
+                            oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);"
+                            title="Please enter a valid 10-digit mobile number"
+                            required>
                         </div>
 
                         <div class="col-12">
