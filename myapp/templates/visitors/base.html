@@ -24,96 +24,113 @@
         <div class="sidebar-brand d-flex justify-content-between align-items-center">
             <div class="d-flex align-items-center gap-2">
                 <i class="bi bi-shield-lock-fill text-info fs-4"></i>
-                <span>Visitor Management</span>
+                <span class="sidebar-text">Visitor Management</span>
             </div>
             <button type="button" class="btn btn-sm text-white d-md-none p-0" id="sidebarCloseBtn" title="Close Menu">
                 <i class="bi bi-x-lg"></i>
             </button>
         </div>
 
-        <div class="px-3 py-2 border-bottom border-secondary border-opacity-25">
-            <small class="text-secondary d-block">Logged in as:</small>
-            <span class="text-white fw-semibold">{{ request.user.first_name|default:request.user.username }}</span>
-            {% if request.user.is_superuser %}
-                <span class="badge bg-danger ms-1">Admin</span>
-            {% else %}
-                <span class="badge bg-info text-dark ms-1">Gatekeeper</span>
-            {% endif %}
+        <div class="sidebar-user-info px-3 py-2 border-bottom border-secondary border-opacity-25">
+            <small class="text-secondary d-block sidebar-text">Logged in as:</small>
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-person-circle text-info fs-5"></i>
+                <div class="sidebar-text">
+                    <span class="text-white fw-semibold">{{ request.user.first_name|default:request.user.username }}</span>
+                    {% if request.user.is_superuser %}
+                        <span class="badge bg-danger ms-1">Admin</span>
+                    {% else %}
+                        <span class="badge bg-info text-dark ms-1">Gatekeeper</span>
+                    {% endif %}
+                </div>
+            </div>
         </div>
 
         <nav class="nav flex-column mt-3">
             {% if request.user.is_superuser or request.user.gatekeeperprofile.can_view_dashboard %}
-            <a href="{% url 'dashboard_overview' %}"
+            <a href="{% url 'dashboard_overview' %}" title="Dashboard"
                class="nav-link text-white px-3 py-2 rounded mb-1 {% if request.resolver_match.url_name == 'dashboard_overview' %}active bg-primary{% endif %}">
-                <i class="bi bi-speedometer2 me-2"></i> Dashboard
+                <i class="bi bi-speedometer2 me-2"></i>
+                <span class="sidebar-text">Dashboard</span>
             </a>
             {% endif %}
 
             {% if request.user.is_superuser or request.user.gatekeeperprofile.can_manage_departments or request.user.gatekeeperprofile.can_manage_designations or request.user.gatekeeperprofile.can_manage_employees or request.user.gatekeeperprofile.can_manage_purposes or request.user.gatekeeperprofile.can_manage_gatekeepers %}
-                <div class="text-uppercase text-secondary small fw-bold px-3 mt-3 mb-2" style="font-size: 0.72rem; letter-spacing: 0.05em;">
+                <div class="sidebar-section-title text-uppercase text-secondary small fw-bold px-3 mt-3 mb-2" style="font-size: 0.72rem; letter-spacing: 0.05em;">
                     Admin Controls
                 </div>
             {% endif %}
 
-            <!-- Master Dropdown (Shows only permitted sub-menus) -->
+            <!-- Master Dropdown -->
             {% if request.user.is_superuser or request.user.gatekeeperprofile.can_manage_departments or request.user.gatekeeperprofile.can_manage_designations or request.user.gatekeeperprofile.can_manage_employees or request.user.gatekeeperprofile.can_manage_purposes %}
                 <a class="nav-link text-white px-3 py-2 mt-1 rounded d-flex justify-content-between align-items-center"
-                   data-bs-toggle="collapse" href="#empSubmenu" role="button"
+                   data-bs-toggle="collapse" href="#empSubmenu" role="button" title="Master"
                    aria-expanded="{% if request.resolver_match.url_name in 'manage_employees,manage_departments,manage_designations,manage_purposes' %}true{% else %}false{% endif %}">
-                    <span><i class="bi bi-sliders2-vertical me-2"></i> Master</span>
-                    <i class="bi bi-chevron-down small"></i>
+                    <span class="d-flex align-items-center">
+                        <i class="bi bi-sliders2-vertical me-2"></i>
+                        <span class="sidebar-text">Master</span>
+                    </span>
+                    <i class="bi bi-chevron-down small sidebar-text"></i>
                 </a>
-                <div class="collapse {% if request.resolver_match.url_name in 'manage_employees,manage_departments,manage_designations,manage_purposes' %}show{% endif %} ps-3" id="empSubmenu">
+                <div class="collapse {% if request.resolver_match.url_name in 'manage_employees,manage_departments,manage_designations,manage_purposes' %}show{% endif %} ps-3 sidebar-submenu" id="empSubmenu">
                     {% if request.user.is_superuser or request.user.gatekeeperprofile.can_manage_departments %}
-                    <a href="{% url 'manage_departments' %}"
+                    <a href="{% url 'manage_departments' %}" title="Department"
                        class="nav-link text-white py-1 px-3 mt-1 rounded {% if request.resolver_match.url_name == 'manage_departments' %}active bg-primary{% endif %}">
-                        <i class="bi bi-diagram-3 me-2"></i> Department
+                        <i class="bi bi-diagram-3 me-2"></i>
+                        <span class="sidebar-text">Department</span>
                     </a>
                     {% endif %}
 
                     {% if request.user.is_superuser or request.user.gatekeeperprofile.can_manage_designations %}
-                    <a href="{% url 'manage_designations' %}"
+                    <a href="{% url 'manage_designations' %}" title="Designation"
                        class="nav-link text-white py-1 px-3 mt-1 rounded {% if request.resolver_match.url_name == 'manage_designations' %}active bg-primary{% endif %}">
-                        <i class="bi bi-award me-2"></i> Designation
+                        <i class="bi bi-award me-2"></i>
+                        <span class="sidebar-text">Designation</span>
                     </a>
                     {% endif %}
 
                     {% if request.user.is_superuser or request.user.gatekeeperprofile.can_manage_employees %}
-                    <a href="{% url 'manage_employees' %}"
+                    <a href="{% url 'manage_employees' %}" title="Employees"
                        class="nav-link text-white py-1 px-3 mt-1 rounded {% if request.resolver_match.url_name == 'manage_employees' %}active bg-primary{% endif %}">
-                        <i class="bi bi-person-badge me-2"></i> Employees
+                        <i class="bi bi-person-badge me-2"></i>
+                        <span class="sidebar-text">Employees</span>
                     </a>
                     {% endif %}
 
                     {% if request.user.is_superuser or request.user.gatekeeperprofile.can_manage_purposes %}
-                    <a href="{% url 'manage_purposes' %}"
+                    <a href="{% url 'manage_purposes' %}" title="Visit Purposes"
                        class="nav-link text-white py-1 px-3 mt-1 rounded {% if request.resolver_match.url_name == 'manage_purposes' %}active bg-primary{% endif %}">
-                        <i class="bi bi-tags me-2"></i> Visit Purposes
+                        <i class="bi bi-tags me-2"></i>
+                        <span class="sidebar-text">Visit Purposes</span>
                     </a>
                     {% endif %}
                 </div>
             {% endif %}
 
             {% if request.user.is_superuser or request.user.gatekeeperprofile.can_manage_gatekeepers %}
-                <a href="{% url 'manage_gatekeepers' %}"
+                <a href="{% url 'manage_gatekeepers' %}" title="Gatekeepers"
                    class="nav-link text-white px-3 py-2 mt-1 rounded {% if request.resolver_match.url_name == 'manage_gatekeepers' %}active bg-primary{% endif %}">
-                    <i class="bi bi-shield-lock me-2"></i> Gatekeepers (Add/List)
+                    <i class="bi bi-shield-lock me-2"></i>
+                    <span class="sidebar-text">Gatekeepers (Add/List)</span>
                 </a>
             {% endif %}
 
-            <a href="{% url 'index' %}"
+            <a href="{% url 'index' %}" title="Gate Entry Register"
                class="nav-link text-white px-3 py-2 rounded mt-1 mb-1 {% if request.resolver_match.url_name == 'index' %}active bg-primary{% endif %}">
-                <i class="bi bi-door-open me-2"></i> Gate Entry Register
+                <i class="bi bi-door-open me-2"></i>
+                <span class="sidebar-text">Gate Entry Register</span>
             </a>
 
             <hr class="border-secondary my-3">
-            <a href="{% url 'account_settings' %}"
+            <a href="{% url 'account_settings' %}" title="Settings"
                class="nav-link text-white px-3 py-2 rounded {% if request.resolver_match.url_name == 'account_settings' %}active bg-primary{% endif %}">
-                <i class="bi bi-gear me-2"></i> Settings
+                <i class="bi bi-gear me-2"></i>
+                <span class="sidebar-text">Settings</span>
             </a>
 
-            <a href="{% url 'logout' %}" class="nav-link text-danger px-3 py-2 mt-1 rounded">
-                <i class="bi bi-box-arrow-left me-2"></i> Logout
+            <a href="{% url 'logout' %}" title="Logout" class="nav-link text-danger px-3 py-2 mt-1 rounded">
+                <i class="bi bi-box-arrow-left me-2"></i>
+                <span class="sidebar-text">Logout</span>
             </a>
         </nav>
     </aside>
