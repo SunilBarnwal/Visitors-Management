@@ -5,11 +5,11 @@
 
 {% block content %}
 <div class="card card-box p-3 p-md-4">
-    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-stretch align-items-lg-center gap-2 mb-3">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center gap-2 mb-3">
         <h5 class="fw-bold mb-0">All Departments ({{ departments.count }})</h5>
         
-        <div class="d-flex flex-wrap align-items-center gap-2">
-            <input type="text" id="searchDeptTable" class="form-control form-control-sm flex-grow-1" style="min-width: 160px; max-width: 240px;" placeholder="Search department...">
+        <div class="d-flex flex-wrap flex-md-nowrap align-items-center gap-2">
+            <input type="text" id="searchDeptTable" class="form-control form-control-sm" style="width: 220px;" placeholder="Search department...">
             
             <button type="button" class="btn btn-sm btn-primary fw-semibold text-nowrap" data-bs-toggle="modal" data-bs-target="#addDeptModal">
                 <i class="bi bi-plus-circle me-1"></i> Add Department
