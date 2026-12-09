@@ -266,12 +266,16 @@
         }
 
         function notify(msg, type = 'success') {
-            $('#alertArea').html(`
+            const alertEl = $(`
                 <div class="alert alert-${type} alert-dismissible fade show py-2 shadow-sm">
                     ${msg}
                     <button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button>
                 </div>
             `);
+            $('#alertArea').html(alertEl);
+            setTimeout(() => {
+                alertEl.fadeOut(300, function () { $(this).remove(); });
+            }, 3000);
         }
 
         // ================= SIDEBAR HIDE / SHOW LOGIC =================
@@ -369,6 +373,11 @@
         }
 
         $(document).ready(function () {
+            // Django flash messages auto-remove after 3 seconds
+            setTimeout(function () {
+                $('main > .alert').fadeOut(300, function () { $(this).remove(); });
+            }, 3000);
+
             pollGlobalNotifications();
             setInterval(pollGlobalNotifications, 3000);
         });

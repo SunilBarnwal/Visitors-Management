@@ -18,35 +18,75 @@
 {% endif %}
 
 <!-- Top Live Counters -->
+<!-- Top Live Counters -->
 <div class="row g-3 mb-4">
-    <div class="col-sm-6 col-xl-2">
+    <div class="col-sm-6 col-xl">
         <div class="card card-box p-3 border-start border-4 border-warning h-100">
-            <small class="text-muted fw-bold">PENDING</small>
-            <h3 class="fw-bold mb-0 text-warning" id="countPending">0</h3>
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <small class="text-muted fw-bold d-block">PENDING</small>
+                    <h3 class="fw-bold mb-0 mt-1 text-warning" id="countPending">0</h3>
+                </div>
+                <div class="bg-warning bg-opacity-10 text-warning rounded-3 p-2">
+                    <i class="bi bi-hourglass-split fs-5"></i>
+                </div>
+            </div>
         </div>
     </div>
-    <div class="col-sm-6 col-xl-2">
+
+    <div class="col-sm-6 col-xl">
         <div class="card card-box p-3 border-start border-4 border-info h-100">
-            <small class="text-muted fw-bold">APPROVED</small>
-            <h3 class="fw-bold mb-0 text-info" id="countApproved">0</h3>
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <small class="text-muted fw-bold d-block">APPROVED</small>
+                    <h3 class="fw-bold mb-0 mt-1 text-info" id="countApproved">0</h3>
+                </div>
+                <div class="bg-info bg-opacity-10 text-info rounded-3 p-2">
+                    <i class="bi bi-check2-circle fs-5"></i>
+                </div>
+            </div>
         </div>
     </div>
-    <div class="col-sm-6 col-xl-3">
+
+    <div class="col-sm-6 col-xl">
         <div class="card card-box p-3 border-start border-4 border-primary h-100">
-            <small class="text-muted fw-bold">GUESTS INSIDE (IN)</small>
-            <h3 class="fw-bold mb-0 text-primary" id="countGuestsIn">0</h3>
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <small class="text-muted fw-bold d-block">GUESTS INSIDE (IN)</small>
+                    <h3 class="fw-bold mb-0 mt-1 text-primary" id="countGuestsIn">0</h3>
+                </div>
+                <div class="bg-primary bg-opacity-10 text-primary rounded-3 p-2">
+                    <i class="bi bi-person-walking fs-5"></i>
+                </div>
+            </div>
         </div>
     </div>
-    <div class="col-sm-6 col-xl-2">
+
+    <div class="col-sm-6 col-xl d-none" id="overstayCardCol">
         <div class="card card-box p-3 border-start border-4 border-danger h-100">
-            <small class="text-muted fw-bold">OVERSTAY (&gt;3H)</small>
-            <h3 class="fw-bold mb-0 text-danger" id="countOverstay">0</h3>
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <small class="text-muted fw-bold d-block">OVERSTAY (&gt;3H)</small>
+                    <h3 class="fw-bold mb-0 mt-1 text-danger" id="countOverstay">0</h3>
+                </div>
+                <div class="bg-danger bg-opacity-10 text-danger rounded-3 p-2">
+                    <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+                </div>
+            </div>
         </div>
     </div>
-    <div class="col-sm-6 col-xl-3">
+
+    <div class="col-sm-6 col-xl">
         <div class="card card-box p-3 border-start border-4 border-success h-100">
-            <small class="text-muted fw-bold">TOTAL TODAY</small>
-            <h3 class="fw-bold mb-0 text-success" id="countTodayGuests">0</h3>
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <small class="text-muted fw-bold d-block">TOTAL TODAY</small>
+                    <h3 class="fw-bold mb-0 mt-1 text-success" id="countTodayGuests">0</h3>
+                </div>
+                <div class="bg-success bg-opacity-10 text-success rounded-3 p-2">
+                    <i class="bi bi-calendar-check fs-5"></i>
+                </div>
+            </div>
         </div>
     </div>
 </div>
@@ -551,8 +591,15 @@
             $('#countPending').text(res.stats.pending_count);
             $('#countApproved').text(res.stats.approved_count);
             $('#countGuestsIn').text(res.stats.guests_in);
-            $('#countOverstay').text(res.stats.overstay_count || 0);
             $('#countTodayGuests').text(res.stats.today_guests);
+
+            const overstayCount = res.stats.overstay_count || 0;
+            $('#countOverstay').text(overstayCount);
+            if (overstayCount > 0) {
+                $('#overstayCardCol').removeClass('d-none');
+            } else {
+                $('#overstayCardCol').addClass('d-none');
+            }
 
             if (isAdmin) {
                 if (res.stats.pending_count > 0) {
