@@ -1,24 +1,30 @@
 {% extends 'visitors/base.html' %}
 
-{% block title %}Employee List - Admin{% endblock %}
+{% block title %}Employee, HOD & Gatekeeper Directory - Admin{% endblock %}
 {% block page_heading %}Employee Master Directory{% endblock %}
 
 {% block content %}
-<div class="card card-box p-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+<div class="card card-box p-3 p-md-4">
+    <div class="d-flex flex-column flex-xl-row justify-content-between align-items-stretch align-items-xl-center gap-2 mb-3">
         <div>
             <h5 class="fw-bold mb-0">Registered Employees ({{ employees.count }})</h5>
-            <small class="text-muted">Only <strong>Present (Active)</strong> employees appear in Gatekeeper's "To Visit" dropdown.</small>
+            <small class="text-muted">Manage all staff, Department Heads (HOD) & Gatekeepers. <strong>Present (Active)</strong> controls visibility & login.</small>
         </div>
-        <div class="d-flex flex-wrap gap-2">
-            <select id="statusEmpFilter" class="form-select form-select-sm" style="width: 155px;">
+        <div class="d-flex flex-wrap flex-md-nowrap align-items-center gap-2">
+            <select id="roleEmpFilter" class="form-select form-select-sm" style="width: 165px;">
+                <option value="ALL">All Roles</option>
+                <option value="HOD">Department Heads</option>
+                <option value="GATEKEEPER">Gatekeepers</option>
+                <option value="STAFF">General Staff</option>
+            </select>
+            <select id="statusEmpFilter" class="form-select form-select-sm" style="width: 150px;">
                 <option value="ALL">All Status</option>
                 <option value="PRESENT">Present (Active)</option>
                 <option value="ABSENT">Absent (Inactive)</option>
             </select>
-            <input type="text" id="searchEmpMaster" class="form-control form-control-sm" style="width: 220px;" placeholder="Search ID, name, dept...">
+            <input type="text" id="searchEmpMaster" class="form-control form-control-sm" style="width: 200px;" placeholder="Search ID, name, dept...">
             <div class="dropdown">
-                <button class="btn btn-sm btn-success dropdown-toggle fw-semibold" type="button" data-bs-toggle="dropdown">
+                <button class="btn btn-sm btn-success dropdown-toggle fw-semibold text-nowrap" type="button" data-bs-toggle="dropdown">
                     <i class="bi bi-download me-1"></i> Export
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end shadow-sm">
@@ -42,27 +48,58 @@
     {% endif %}
 
     <div class="table-responsive">
-        <table class="table table-hover align-middle small" id="empMasterTable">
+        <table class="table table-hover align-middle small mb-0" id="empMasterTable">
             <thead class="table-light">
                 <tr>
                     <th>Emp ID</th>
-                    <th>Name</th>
-                    <th>Department & Role</th>
-                    <th>Availability (Present / Absent)</th>
+                    <th>Employee</th>
+                    <th>Department & Designation</th>
+                    <th>Status (Active / Login)</th>
                     <th class="text-end">Action</th>
                 </tr>
             </thead>
             <tbody>
                 {% for emp in employees %}
-                <tr data-att="{% if emp.is_active %}PRESENT{% else %}ABSENT{% endif %}" class="{% if not emp.is_active %}table-secondary opacity-75{% endif %}">
+                <tr data-att="{% if emp.is_active %}PRESENT{% else %}ABSENT{% endif %}"
+                    data-role="{% if emp.gatekeeper_account %}GATEKEEPER{% elif emp.head_account %}HOD{% else %}STAFF{% endif %}"
+                    class="{% if not emp.is_active %}table-secondary opacity-75{% endif %}">
                     <td><span class="badge bg-dark">{{ emp.emp_id }}</span></td>
                     <td>
-                        <div class="fw-bold text-dark">{{ emp.name }}</div>
-                        <small class="text-muted">{{ emp.mobile }}</small>
+                        <div class="d-flex align-items-center gap-2">
+                            {% if emp.photo %}
+                                <img src="{{ emp.photo.url }}" alt="{{ emp.name }}" class="rounded-circle object-fit-cover border flex-shrink-0" style="width: 38px; height: 38px;">
+                            {% else %}
+                                <div class="rounded-circle bg-primary bg-opacity-10 text-primary fw-bold d-flex align-items-center justify-content-center border border-primary-subtle flex-shrink-0" style="width: 38px; height: 38px;">
+                                    {{ emp.name|slice:":1"|upper }}
+                                </div>
+                            {% endif %}
+                            <div>
+                                <div class="fw-bold text-dark">
+                                    {{ emp.name }}
+                                    {% if emp.gatekeeper_account %}
+                                        <span class="badge bg-info text-dark ms-1">
+                                            <i class="bi bi-shield-lock-fill me-1"></i>Gatekeeper (@{{ emp.gatekeeper_account.user.username }})
+                                        </span>
+                                    {% elif emp.head_account %}
+                                        <span class="badge bg-warning text-dark ms-1">
+                                            <i class="bi bi-award-fill me-1"></i>HOD (@{{ emp.head_account.user.username }})
+                                        </span>
+                                    {% endif %}
+                                </div>
+                                <small class="text-muted">{{ emp.mobile }}</small>
+                            </div>
+                        </div>
                     </td>
                     <td>
                         <div class="fw-semibold">{{ emp.department }}</div>
-                        <small class="text-muted">{{ emp.designation|default:"-" }}</small>
+                        <small class="text-muted">
+                            {{ emp.designation|default:"-" }}
+                            {% if emp.gatekeeper_account %}
+                                - <span class="text-primary fw-semibold">{{ emp.gatekeeper_account.gate_number }} ({{ emp.gatekeeper_account.shift }})</span>
+                            {% elif emp.head_account %}
+                                - <span class="text-warning-emphasis fw-semibold">Head of {{ emp.head_account.department.name }}</span>
+                            {% endif %}
+                        </small>
                     </td>
                     <td>
                         <form method="POST" action="{% url 'toggle_employee_status' emp.id %}" class="d-inline">
@@ -72,7 +109,7 @@
                                        onchange="this.form.submit()" {% if emp.is_active %}checked{% endif %} style="cursor: pointer;">
                                 <label class="form-check-label fw-semibold {% if emp.is_active %}text-success{% else %}text-danger{% endif %}"
                                        for="empAttSwitch{{ emp.id }}" style="cursor: pointer;">
-                                    {% if emp.is_active %}Present (Active){% else %}Absent (Inactive){% endif %}
+                                    {% if emp.is_active %}Present (Active){% else %}Absent (Blocked){% endif %}
                                 </label>
                             </div>
                         </form>
@@ -89,7 +126,15 @@
                             data-desig="{{ emp.designation|default:'-' }}"
                             data-mobile="{{ emp.mobile }}"
                             data-email="{{ emp.email|default:'-' }}"
+                            data-photo="{% if emp.photo %}{{ emp.photo.url }}{% endif %}"
                             data-active="{{ emp.is_active|yesno:'Present (Active),Absent (Inactive)' }}"
+                            data-isgk="{% if emp.gatekeeper_account %}true{% else %}false{% endif %}"
+                            data-gkuser="{% if emp.gatekeeper_account %}{{ emp.gatekeeper_account.user.username }}{% endif %}"
+                            data-gkgate="{% if emp.gatekeeper_account %}{{ emp.gatekeeper_account.gate_number }}{% endif %}"
+                            data-gkshift="{% if emp.gatekeeper_account %}{{ emp.gatekeeper_account.shift }}{% endif %}"
+                            data-ishod="{% if emp.head_account %}true{% else %}false{% endif %}"
+                            data-hoduser="{% if emp.head_account %}{{ emp.head_account.user.username }}{% endif %}"
+                            data-hoddept="{% if emp.head_account %}{{ emp.head_account.department.name }}{% endif %}"
                             data-bs-toggle="modal"
                             data-bs-target="#viewEmployeeModal">
                             <i class="bi bi-eye"></i>
@@ -107,7 +152,13 @@
                             data-desig="{{ emp.designation|default:'' }}"
                             data-mobile="{{ emp.mobile }}"
                             data-email="{{ emp.email|default:'' }}"
+                            data-photo="{% if emp.photo %}{{ emp.photo.url }}{% endif %}"
                             data-active="{{ emp.is_active|yesno:'true,false' }}"
+                            data-isgk="{% if emp.gatekeeper_account %}true{% else %}false{% endif %}"
+                            data-ishod="{% if emp.head_account %}true{% else %}false{% endif %}"
+                            data-loginuser="{% if emp.gatekeeper_account %}{{ emp.gatekeeper_account.user.username }}{% elif emp.head_account %}{{ emp.head_account.user.username }}{% endif %}"
+                            data-gkgate="{% if emp.gatekeeper_account %}{{ emp.gatekeeper_account.gate_number }}{% else %}Main Gate{% endif %}"
+                            data-gkshift="{% if emp.gatekeeper_account %}{{ emp.gatekeeper_account.shift }}{% else %}Day Shift{% endif %}"
                             data-bs-toggle="modal"
                             data-bs-target="#editEmployeeModal">
                             <i class="bi bi-pencil-square"></i>
@@ -134,13 +185,13 @@
 
 <!-- 1. Add Employee Modal -->
 <div class="modal fade" id="addEmployeeModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-fullscreen-sm-down">
         <div class="modal-content border-0 shadow">
             <div class="modal-header bg-light">
                 <h5 class="modal-title fw-bold"><i class="bi bi-person-plus text-primary me-2"></i>Register New Employee</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form method="POST" action="{% url 'manage_employees' %}">
+            <form method="POST" action="{% url 'manage_employees' %}" enctype="multipart/form-data">
                 {% csrf_token %}
                 <div class="modal-body">
                     <div class="row g-3">
@@ -184,11 +235,87 @@
 
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold">Mobile Number *</label>
-                            <input type="text" name="mobile" class="form-control" placeholder="10-digit mobile number" required>
+                            <input type="text" name="mobile" class="form-control" maxlength="10" pattern="[0-9]{10}" inputmode="numeric"
+                                   oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);" placeholder="10-digit mobile number" required>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold">Gmail / Email Address *</label>
                             <input type="email" name="email" class="form-control" placeholder="employee@gmail.com" required>
+                        </div>
+
+                        <!-- Profile Picture: Upload or Live Camera -->
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Profile Picture (Upload or Live Camera)</label>
+                            <div class="d-flex flex-wrap gap-2 mb-2">
+                                <label class="btn btn-sm btn-outline-primary mb-0" style="cursor: pointer;">
+                                    <i class="bi bi-upload me-1"></i> Upload Image
+                                    <input type="file" name="photo" id="addEmpPhotoFile" class="d-none" accept="image/*">
+                                </label>
+                                <button type="button" class="btn btn-sm btn-outline-dark open-cam-btn" data-prefix="add">
+                                    <i class="bi bi-camera-fill me-1"></i> Take Photo (Camera)
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-danger clear-photo-btn d-none" id="addClearPhotoBtn" data-prefix="add">
+                                    <i class="bi bi-x-circle me-1"></i> Remove
+                                </button>
+                            </div>
+                            <div id="addCameraBox" class="border rounded p-2 bg-light mb-2 d-none" style="max-width: 320px;">
+                                <video id="addCameraVideo" autoplay playsinline class="w-100 rounded border bg-dark" style="max-height: 220px; object-fit: cover;"></video>
+                                <div class="d-flex gap-2 mt-2">
+                                    <button type="button" class="btn btn-sm btn-success flex-grow-1 capture-cam-btn" data-prefix="add">
+                                        <i class="bi bi-camera me-1"></i> Capture
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-secondary close-cam-btn">Cancel</button>
+                                </div>
+                            </div>
+                            <div id="addPhotoPreviewWrap" class="d-none align-items-center gap-2 mt-1">
+                                <img id="addPhotoPreview" src="" alt="Preview" class="rounded-circle object-fit-cover border" style="width: 54px; height: 54px;">
+                                <small class="text-success fw-semibold" id="addPhotoStatusText">Photo ready</small>
+                            </div>
+                        </div>
+
+                        <!-- System Role & Login Credentials (HOD or Gatekeeper; leave both off for Normal Staff) -->
+                        <div class="col-12">
+                            <div class="border rounded p-3 bg-light">
+                                <div class="d-flex flex-wrap gap-4">
+                                    <div class="form-check form-switch mb-0">
+                                        <input class="form-check-input" type="checkbox" name="is_hod" id="addIsHod">
+                                        <label class="form-check-label small fw-bold text-warning-emphasis" for="addIsHod">
+                                            <i class="bi bi-award-fill text-warning me-1"></i> Assign as Department Head (HOD)
+                                        </label>
+                                    </div>
+                                    <div class="form-check form-switch mb-0">
+                                        <input class="form-check-input" type="checkbox" name="is_gatekeeper" id="addIsGatekeeper">
+                                        <label class="form-check-label small fw-bold text-primary" for="addIsGatekeeper">
+                                            <i class="bi bi-shield-lock-fill me-1"></i> Enable Gatekeeper Login Access
+                                        </label>
+                                    </div>
+                                </div>
+                                <small class="text-muted d-block mt-1">Leave both off for normal staff (no login needed).</small>
+
+                                <div id="addGkFieldsBox" class="row g-2 mt-2 d-none">
+                                    <div class="col-md-6 add-gk-only">
+                                        <label class="form-label small fw-semibold">Assigned Gate *</label>
+                                        <input type="text" name="gate_number" id="addGkGate" class="form-control form-control-sm" value="Main Gate">
+                                    </div>
+                                    <div class="col-md-6 add-gk-only">
+                                        <label class="form-label small fw-semibold">Shift *</label>
+                                        <select name="shift" class="form-select form-select-sm">
+                                            <option value="Day Shift">Day Shift</option>
+                                            <option value="Evening Shift">Evening Shift</option>
+                                            <option value="Night Shift">Night Shift</option>
+                                            <option value="General Shift">General Shift</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-semibold text-primary">Login Username *</label>
+                                        <input type="text" name="gk_username" id="addGkUser" class="form-control form-control-sm" placeholder="e.g. hod_it / gate1">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-semibold text-primary">Login Password *</label>
+                                        <input type="password" name="gk_password" id="addGkPass" class="form-control form-control-sm" placeholder="Enter login password">
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -203,13 +330,13 @@
 
 <!-- 2. Edit Employee Modal -->
 <div class="modal fade" id="editEmployeeModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-fullscreen-sm-down">
         <div class="modal-content border-0 shadow">
             <div class="modal-header bg-light">
                 <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square text-primary me-2"></i>Modify Employee Details</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form method="POST" id="editEmployeeForm">
+            <form method="POST" id="editEmployeeForm" enctype="multipart/form-data">
                 {% csrf_token %}
                 <div class="modal-body">
                     <div class="row g-3">
@@ -251,18 +378,93 @@
 
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold">Mobile Number *</label>
-                            <input type="text" name="mobile" id="editEmpMobile" class="form-control" required>
+                            <input type="text" name="mobile" id="editEmpMobile" maxlength="10" pattern="[0-9]{10}" inputmode="numeric"
+                                   oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);" class="form-control" required>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold">Gmail / Email Address *</label>
                             <input type="email" name="email" id="editEmpEmail" class="form-control" required>
                         </div>
 
+                        <!-- Update Profile Picture -->
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Update Profile Picture (Upload or Live Camera)</label>
+                            <div class="d-flex flex-wrap gap-2 mb-2">
+                                <label class="btn btn-sm btn-outline-primary mb-0" style="cursor: pointer;">
+                                    <i class="bi bi-upload me-1"></i> Upload Image
+                                    <input type="file" name="photo" id="editEmpPhotoFile" class="d-none" accept="image/*">
+                                </label>
+                                <button type="button" class="btn btn-sm btn-outline-dark open-cam-btn" data-prefix="edit">
+                                    <i class="bi bi-camera-fill me-1"></i> Take Photo (Camera)
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-danger clear-photo-btn d-none" id="editClearPhotoBtn" data-prefix="edit">
+                                    <i class="bi bi-x-circle me-1"></i> Reset New Photo
+                                </button>
+                            </div>
+                            <div id="editCameraBox" class="border rounded p-2 bg-light mb-2 d-none" style="max-width: 320px;">
+                                <video id="editCameraVideo" autoplay playsinline class="w-100 rounded border bg-dark" style="max-height: 220px; object-fit: cover;"></video>
+                                <div class="d-flex gap-2 mt-2">
+                                    <button type="button" class="btn btn-sm btn-success flex-grow-1 capture-cam-btn" data-prefix="edit">
+                                        <i class="bi bi-camera me-1"></i> Capture
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-secondary close-cam-btn">Cancel</button>
+                                </div>
+                            </div>
+                            <div id="editPhotoPreviewWrap" class="d-none align-items-center gap-2 mt-1">
+                                <img id="editPhotoPreview" src="" alt="Preview" class="rounded-circle object-fit-cover border" style="width: 54px; height: 54px;">
+                                <small class="text-muted fw-semibold" id="editPhotoStatusText">Current photo</small>
+                            </div>
+                        </div>
+
+                        <!-- System Role & Login Settings -->
+                        <div class="col-12">
+                            <div class="border rounded p-3 bg-light">
+                                <div class="d-flex flex-wrap gap-4">
+                                    <div class="form-check form-switch mb-0">
+                                        <input class="form-check-input" type="checkbox" name="is_hod" id="editIsHod">
+                                        <label class="form-check-label small fw-bold text-warning-emphasis" for="editIsHod">
+                                            <i class="bi bi-award-fill text-warning me-1"></i> Department Head (HOD)
+                                        </label>
+                                    </div>
+                                    <div class="form-check form-switch mb-0">
+                                        <input class="form-check-input" type="checkbox" name="is_gatekeeper" id="editIsGatekeeper">
+                                        <label class="form-check-label small fw-bold text-primary" for="editIsGatekeeper">
+                                            <i class="bi bi-shield-lock-fill me-1"></i> Gatekeeper Login Access
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <div id="editGkFieldsBox" class="row g-2 mt-2 d-none">
+                                    <div class="col-md-6 edit-gk-only">
+                                        <label class="form-label small fw-semibold">Assigned Gate *</label>
+                                        <input type="text" name="gate_number" id="editGkGate" class="form-control form-control-sm" value="Main Gate">
+                                    </div>
+                                    <div class="col-md-6 edit-gk-only">
+                                        <label class="form-label small fw-semibold">Shift *</label>
+                                        <select name="shift" id="editGkShift" class="form-select form-select-sm">
+                                            <option value="Day Shift">Day Shift</option>
+                                            <option value="Evening Shift">Evening Shift</option>
+                                            <option value="Night Shift">Night Shift</option>
+                                            <option value="General Shift">General Shift</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-semibold text-primary">Login Username *</label>
+                                        <input type="text" name="gk_username" id="editGkUser" class="form-control form-control-sm">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-semibold text-danger">Reset Password (Optional)</label>
+                                        <input type="password" name="gk_password" id="editGkPass" class="form-control form-control-sm" placeholder="Leave blank to keep existing">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
                         <div class="col-12">
                             <div class="form-check form-switch bg-light p-2 px-3 rounded border">
                                 <input class="form-check-input ms-0 me-2" type="checkbox" name="is_active" id="editEmpIsActive">
                                 <label class="form-check-label small fw-semibold" for="editEmpIsActive">
-                                    Employee is Present / Active (Show in Gatekeeper "To Visit" list)
+                                    Employee is Present / Active (Controls Gatekeeper/HOD login & "To Visit" visibility)
                                 </label>
                             </div>
                         </div>
@@ -282,9 +484,15 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
             <div class="modal-header bg-light">
-                <div>
-                    <h5 class="modal-title fw-bold mb-0" id="viewEmpName">Employee Details</h5>
-                    <span class="badge bg-dark mt-1" id="viewEmpId">EMP-000</span>
+                <div class="d-flex align-items-center gap-3">
+                    <img id="viewEmpPhoto" src="" alt="Photo" class="rounded-circle object-fit-cover border d-none" style="width: 52px; height: 52px;">
+                    <div id="viewEmpAvatarFallback" class="rounded-circle bg-primary text-white fw-bold d-flex align-items-center justify-content-center" style="width: 52px; height: 52px; font-size: 1.25rem;">
+                        E
+                    </div>
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0" id="viewEmpName">Employee Details</h5>
+                        <span class="badge bg-dark mt-1" id="viewEmpId">EMP-000</span>
+                    </div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
@@ -315,6 +523,18 @@
                         <strong class="text-primary" id="viewEmpEmail">-</strong>
                     </div>
                 </div>
+
+                <div id="viewEmpGkBox" class="alert alert-info mt-3 mb-0 py-2 px-3 d-none">
+                    <div class="fw-bold mb-1"><i class="bi bi-shield-lock-fill me-1"></i>Gatekeeper Login Active</div>
+                    <div>Username: <strong id="viewEmpGkUser"></strong></div>
+                    <div>Duty: <strong id="viewEmpGkDuty"></strong></div>
+                </div>
+
+                <div id="viewEmpHodBox" class="alert alert-warning mt-3 mb-0 py-2 px-3 d-none">
+                    <div class="fw-bold mb-1"><i class="bi bi-award-fill me-1"></i>Department Head (HOD) Login Active</div>
+                    <div>Username: <strong id="viewEmpHodUser"></strong></div>
+                    <div>Department: <strong id="viewEmpHodDept"></strong></div>
+                </div>
             </div>
             <div class="modal-footer bg-light">
                 <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
@@ -322,25 +542,179 @@
         </div>
     </div>
 </div>
+
+<canvas id="sharedCameraCanvas" class="d-none"></canvas>
 {% endblock %}
 
 {% block extra_js %}
 <script>
-    // Add Modal: Cascading Department -> Designation
+    // ================= HOD / GATEKEEPER / NORMAL STAFF TOGGLE =================
+    function syncRoleLoginFields(prefix, isNew = true) {
+        const isHod = $(`#${prefix}IsHod`).is(':checked');
+        const isGk = $(`#${prefix}IsGatekeeper`).is(':checked');
+        const desigSelect = $(`#${prefix}EmpDesig`);
+
+        // Remove any previous temporary HOD option
+        desigSelect.find('option[value="HOD"]').remove();
+
+        if (isHod) {
+            // Lock Designation strictly to "HOD" — no other designation allowed with HOD role
+            desigSelect.append('<option value="HOD" selected>HOD (Department Head Only)</option>');
+            desigSelect.val('HOD').prop('disabled', false);
+            // Make sure disabled-like lock is visual only so value submits cleanly
+            desigSelect.css({ 'pointer-events': 'none', 'background-color': '#e9ecef' });
+
+            $(`#${prefix}GkFieldsBox`).removeClass('d-none');
+            $(`.${prefix}-gk-only`).addClass('d-none');
+            $(`#${prefix}GkGate`).prop('required', false);
+            $(`#${prefix}GkUser`).prop('required', true).attr('placeholder', 'e.g. hod_it');
+            $(`#${prefix}GkPass`).prop('required', isNew);
+        } else {
+            // Unlock normal Department -> Designation dropdown
+            desigSelect.css({ 'pointer-events': 'auto', 'background-color': '' });
+
+            if (isGk) {
+                $(`#${prefix}GkFieldsBox`).removeClass('d-none');
+                $(`.${prefix}-gk-only`).removeClass('d-none');
+                $(`#${prefix}GkGate, #${prefix}GkUser`).prop('required', true);
+                $(`#${prefix}GkUser`).attr('placeholder', 'e.g. gate1');
+                $(`#${prefix}GkPass`).prop('required', isNew);
+            } else {
+                $(`#${prefix}GkFieldsBox`).addClass('d-none');
+                $(`#${prefix}GkGate, #${prefix}GkUser, #${prefix}GkPass`).prop('required', false);
+            }
+        }
+    }
+
+    $('#addIsHod').on('change', function () {
+        if ($(this).is(':checked')) {
+            $('#addIsGatekeeper').prop('checked', false);
+        }
+        syncRoleLoginFields('add', true);
+        if (!$(this).is(':checked')) {
+            $('#addEmpDept').trigger('change');
+        }
+    });
+
+    $('#editIsHod').on('change', function () {
+        if ($(this).is(':checked')) {
+            $('#editIsGatekeeper').prop('checked', false);
+        }
+        const hasLogin = $(this).data('haslogin') === true;
+        syncRoleLoginFields('edit', !hasLogin);
+        if (!$(this).is(':checked')) {
+            const currentDesig = $('#editEmpDesig').val();
+            filterEditDesignations($('#editEmpDept').val());
+            if (currentDesig === 'HOD') $('#editEmpDesig').val('');
+        }
+    });
+
+    $('#addIsGatekeeper').on('change', function () {
+        if ($(this).is(':checked')) $('#addIsHod').prop('checked', false);
+        syncRoleLoginFields('add', true);
+    });
+
+
+    $('#editIsGatekeeper').on('change', function () {
+        if ($(this).is(':checked')) $('#editIsHod').prop('checked', false);
+        const hasLogin = $('#editIsHod').data('haslogin') === true;
+        syncRoleLoginFields('edit', !hasLogin);
+    });
+
+    // ================= CAMERA & IMAGE UPLOAD HANDLER =================
+    let activeCamStream = null;
+    let currentExistingEditPhoto = '';
+
+    function stopAllCameras() {
+        if (activeCamStream) {
+            activeCamStream.getTracks().forEach(track => track.stop());
+            activeCamStream = null;
+        }
+        $('#addCameraBox, #editCameraBox').addClass('d-none');
+    }
+
+    function handleFileSelection(prefix, inputEl) {
+        stopAllCameras();
+        const file = inputEl.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function (e) {
+            $(`#${prefix}PhotoPreview`).attr('src', e.target.result);
+            $(`#${prefix}PhotoPreviewWrap`).removeClass('d-none').addClass('d-flex');
+            $(`#${prefix}ClearPhotoBtn`).removeClass('d-none');
+            $(`#${prefix}PhotoStatusText`).removeClass('text-muted').addClass('text-success').text(file.name);
+        };
+        reader.readAsDataURL(file);
+    }
+
+    $('#addEmpPhotoFile').on('change', function () { handleFileSelection('add', this); });
+    $('#editEmpPhotoFile').on('change', function () { handleFileSelection('edit', this); });
+
+    $(document).on('click', '.open-cam-btn', async function () {
+        const prefix = $(this).data('prefix');
+        stopAllCameras();
+        try {
+            activeCamStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+            document.getElementById(`${prefix}CameraVideo`).srcObject = activeCamStream;
+            $(`#${prefix}CameraBox`).removeClass('d-none');
+        } catch (err) {
+            alert('Camera access blocked or unavailable! Please allow camera permission or use "Upload Image".');
+        }
+    });
+
+    $(document).on('click', '.capture-cam-btn', function () {
+        const prefix = $(this).data('prefix');
+        const video = document.getElementById(`${prefix}CameraVideo`);
+        const canvas = document.getElementById('sharedCameraCanvas');
+        canvas.width = video.videoWidth || 400;
+        canvas.height = video.videoHeight || 400;
+        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        canvas.toBlob(function (blob) {
+            const file = new File([blob], `emp_cam_${Date.now()}.jpg`, { type: 'image/jpeg' });
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            document.getElementById(`${prefix}EmpPhotoFile`).files = dt.files;
+
+            $(`#${prefix}PhotoPreview`).attr('src', canvas.toDataURL('image/jpeg'));
+            $(`#${prefix}PhotoPreviewWrap`).removeClass('d-none').addClass('d-flex');
+            $(`#${prefix}ClearPhotoBtn`).removeClass('d-none');
+            $(`#${prefix}PhotoStatusText`).removeClass('text-muted').addClass('text-success').text('Camera photo captured');
+            stopAllCameras();
+        }, 'image/jpeg', 0.9);
+    });
+
+    $(document).on('click', '.close-cam-btn', stopAllCameras);
+
+    $(document).on('click', '.clear-photo-btn', function () {
+        const prefix = $(this).data('prefix');
+        stopAllCameras();
+        $(`#${prefix}EmpPhotoFile`).val('');
+        $(this).addClass('d-none');
+        if (prefix === 'edit' && currentExistingEditPhoto) {
+            $('#editPhotoPreview').attr('src', currentExistingEditPhoto);
+            $('#editPhotoPreviewWrap').removeClass('d-none').addClass('d-flex');
+            $('#editPhotoStatusText').removeClass('text-success').addClass('text-muted').text('Current saved photo');
+        } else {
+            $(`#${prefix}PhotoPreviewWrap`).addClass('d-none').removeClass('d-flex');
+            $(`#${prefix}PhotoPreview`).attr('src', '');
+        }
+    });
+
+    $('#addEmployeeModal, #editEmployeeModal').on('hidden.bs.modal', stopAllCameras);
+
+    // ================= CASCADING DEPARTMENT -> DESIGNATION =================
     $('#addEmpDept').on('change', function () {
         const selectedDept = $(this).val();
         const desigSelect = $('#addEmpDesig');
-
         desigSelect.val('');
         if (!selectedDept) {
             desigSelect.prop('disabled', true);
             desigSelect.find('option:first').text('-- Select Department First --');
             return;
         }
-
         desigSelect.prop('disabled', false);
         desigSelect.find('option:first').text('-- Select Designation --');
-
         desigSelect.find('option').each(function () {
             const optionDept = $(this).data('dept');
             if (!$(this).val() || !optionDept || optionDept === selectedDept) {
@@ -351,7 +725,13 @@
         });
     });
 
-    // Edit Modal: Cascading Department -> Designation
+    // Auto-check Gatekeeper Login when "Gatekeeper" designation is chosen
+    $('#addEmpDesig').on('change', function () {
+        if ($(this).val().toLowerCase().includes('gatekeeper')) {
+            $('#addIsGatekeeper').prop('checked', true).trigger('change');
+        }
+    });
+
     function filterEditDesignations(selectedDept) {
         $('#editEmpDesig option').each(function () {
             const optionDept = $(this).data('dept');
@@ -368,10 +748,20 @@
         filterEditDesignations($(this).val());
     });
 
-    // Populate Edit Modal
+    $('#editEmpDesig').on('change', function () {
+        if ($(this).val().toLowerCase().includes('gatekeeper')) {
+            $('#editIsGatekeeper').prop('checked', true).trigger('change');
+        }
+    });
+
+    // ================= POPULATE EDIT & VIEW MODALS =================
     $(document).on('click', '.edit-emp-btn', function () {
         const btn = $(this);
         const dept = btn.data('dept');
+        const isGk = btn.data('isgk') === true || btn.data('isgk') === 'true';
+        const isHod = btn.data('ishod') === true || btn.data('ishod') === 'true';
+        const hasLogin = isGk || isHod;
+        currentExistingEditPhoto = btn.data('photo') || '';
 
         $('#editEmployeeForm').attr('action', btn.data('url'));
         $('#editEmpId').val(btn.data('empid'));
@@ -383,35 +773,83 @@
         $('#editEmpMobile').val(btn.data('mobile'));
         $('#editEmpEmail').val(btn.data('email'));
         $('#editEmpIsActive').prop('checked', btn.data('active') === true || btn.data('active') === 'true');
+        $('#editEmpPhotoFile').val('');
+        $('#editClearPhotoBtn').addClass('d-none');
+
+        $('#editIsHod').data('haslogin', hasLogin).prop('checked', isHod);
+        $('#editIsGatekeeper').prop('checked', isGk);
+        $('#editGkGate').val(btn.data('gkgate') || 'Main Gate');
+        $('#editGkShift').val(btn.data('gkshift') || 'Day Shift');
+        $('#editGkUser').val(btn.data('loginuser') || '');
+        $('#editGkPass').val('');
+        syncRoleLoginFields('edit', !hasLogin);
+
+        if (currentExistingEditPhoto) {
+            $('#editPhotoPreview').attr('src', currentExistingEditPhoto);
+            $('#editPhotoPreviewWrap').removeClass('d-none').addClass('d-flex');
+            $('#editPhotoStatusText').removeClass('text-success').addClass('text-muted').text('Current saved photo');
+        } else {
+            $('#editPhotoPreviewWrap').addClass('d-none').removeClass('d-flex');
+            $('#editPhotoPreview').attr('src', '');
+        }
     });
 
-    // Populate View Details Modal
     $(document).on('click', '.view-emp-btn', function () {
         const btn = $(this);
+        const name = btn.data('name') || 'E';
+        const photoUrl = btn.data('photo');
+        const isGk = btn.data('isgk') === true || btn.data('isgk') === 'true';
+        const isHod = btn.data('ishod') === true || btn.data('ishod') === 'true';
+
         $('#viewEmpId').text(btn.data('empid'));
-        $('#viewEmpName').text(btn.data('name'));
+        $('#viewEmpName').text(name);
         $('#viewEmpGender').text(btn.data('gender'));
         $('#viewEmpStatus').text(btn.data('active'));
         $('#viewEmpDept').text(btn.data('dept'));
         $('#viewEmpDesig').text(btn.data('desig'));
         $('#viewEmpMobile').text(btn.data('mobile'));
         $('#viewEmpEmail').text(btn.data('email'));
+
+        if (photoUrl) {
+            $('#viewEmpPhoto').attr('src', photoUrl).removeClass('d-none');
+            $('#viewEmpAvatarFallback').addClass('d-none');
+        } else {
+            $('#viewEmpPhoto').addClass('d-none').attr('src', '');
+            $('#viewEmpAvatarFallback').removeClass('d-none').text(name.charAt(0).toUpperCase());
+        }
+
+        if (isGk) {
+            $('#viewEmpGkBox').removeClass('d-none');
+            $('#viewEmpGkUser').text('@' + btn.data('gkuser'));
+            $('#viewEmpGkDuty').text(`${btn.data('gkgate')} (${btn.data('gkshift')})`);
+        } else {
+            $('#viewEmpGkBox').addClass('d-none');
+        }
+
+        if (isHod) {
+            $('#viewEmpHodBox').removeClass('d-none');
+            $('#viewEmpHodUser').text('@' + btn.data('hoduser'));
+            $('#viewEmpHodDept').text(btn.data('hoddept'));
+        } else {
+            $('#viewEmpHodBox').addClass('d-none');
+        }
     });
 
-    // Live Search & Attendance Status Filter
+    // ================= SEARCH, ROLE & ATTENDANCE FILTER =================
     function filterEmployees() {
         const value = $('#searchEmpMaster').val().toLowerCase();
         const attFilter = $('#statusEmpFilter').val();
+        const roleFilter = $('#roleEmpFilter').val();
 
         $('#empMasterTable tbody tr').each(function () {
             const matchesText = $(this).text().toLowerCase().indexOf(value) > -1;
-            const rowAtt = $(this).data('att');
-            const matchesAtt = (attFilter === 'ALL') || (rowAtt === attFilter);
-            $(this).toggle(matchesText && matchesAtt);
+            const matchesAtt = (attFilter === 'ALL') || ($(this).data('att') === attFilter);
+            const matchesRole = (roleFilter === 'ALL') || ($(this).data('role') === roleFilter);
+            $(this).toggle(matchesText && matchesAtt && matchesRole);
         });
     }
 
     $('#searchEmpMaster').on('keyup', filterEmployees);
-    $('#statusEmpFilter').on('change', filterEmployees);
+    $('#statusEmpFilter, #roleEmpFilter').on('change', filterEmployees);
 </script>
 {% endblock %}

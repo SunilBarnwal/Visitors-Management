@@ -1,5 +1,7 @@
-from django.urls import path
+from django.urls import path, re_path
 from . import views
+from django.conf import settings
+from django.views.static import serve
 
 urlpatterns = [
     path('setup/', views.admin_setup, name='admin_setup'),
@@ -8,8 +10,9 @@ urlpatterns = [
     path('settings/', views.account_settings, name='account_settings'),
     path('forgot-password/', views.forgot_password, name='forgot_password'),
 
-    # Visual Overview Dashboard & Visitor Gate Register
+    # Visual Overview Dashboard, HOD Dashboard & Visitor Gate Register
     path('dashboard/', views.dashboard_overview, name='dashboard_overview'),
+    path('hod/dashboard/', views.hod_dashboard, name='hod_dashboard'),
     path('', views.index, name='index'),
 
     # Employee Management (Employees, Departments, Designations)
@@ -26,7 +29,7 @@ urlpatterns = [
     path('designations/edit/<int:pk>/', views.edit_designation, name='edit_designation'),
     path('designations/delete/<int:pk>/', views.delete_designation, name='delete_designation'),
 
-    # Gatekeepers Management
+    # Gatekeepers Management (Legacy Redirects)
     path('gatekeepers/', views.manage_gatekeepers, name='manage_gatekeepers'),
     path('gatekeepers/edit/<int:pk>/', views.edit_gatekeeper, name='edit_gatekeeper'),
     path('gatekeepers/toggle/<int:pk>/', views.toggle_gatekeeper_status, name='toggle_gatekeeper_status'),
@@ -50,4 +53,14 @@ urlpatterns = [
     path('vms/guest/reject/<int:pk>/', views.reject_guest, name='reject_guest'),
     path('vms/guest/in/<int:pk>/', views.checkin_guest, name='checkin_guest'),
     path('vms/guest/out/<int:pk>/', views.checkout_guest, name='checkout_guest'),
+
+    # Gate Pass System (30-Day / Custom Passes & Renewal)
+    path('passes/', views.manage_passes, name='manage_passes'),
+    path('passes/renew/<int:pk>/', views.renew_gate_pass, name='renew_gate_pass'),
+    path('passes/toggle/<int:pk>/', views.toggle_pass_status, name='toggle_pass_status'),
+    path('passes/delete/<int:pk>/', views.delete_gate_pass, name='delete_gate_pass'),
+    path('passes/export/', views.export_passes, name='export_passes'),
+
+    # Serve Uploaded Employee & Gate Pass Photos (Works in both DEBUG=True and Production)
+    re_path(r'^media/(?P<path>.*)$', serve, {'document_root': settings.MEDIA_ROOT}),
 ]

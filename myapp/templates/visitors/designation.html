@@ -39,44 +39,42 @@
         <table class="table table-hover align-middle small mb-0" id="desigTable">
             <thead class="table-light">
                 <tr>
-                    <th style="width: 50px;">#</th>
+                    <th style="width: 55px;">#</th>
                     <th>Department</th>
                     <th>Designation Title</th>
-                    <th>Description</th>
-                    <th class="text-end" style="width: 110px;">Action</th>
+                    <th class="text-end" style="width: 115px;">Action</th>
                 </tr>
             </thead>
             <tbody>
                 {% for desig in designations %}
                 <tr>
                     <td>{{ forloop.counter }}</td>
-                    <td class="text-nowrap">
+                    <td>
                         {% if desig.department %}
                             <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">{{ desig.department.name }}</span>
                         {% else %}
                             <span class="badge bg-secondary-subtle text-dark">General</span>
                         {% endif %}
                     </td>
-                    <td class="fw-bold text-dark text-nowrap">{{ desig.name }}</td>
-                    <td class="text-muted">{{ desig.description|default:"-" }}</td>
+                    <td class="fw-bold text-dark">{{ desig.name }}</td>
                     <td class="text-end text-nowrap">
                         <button type="button" class="btn btn-sm btn-outline-primary edit-desig-btn me-1"
+                                title="Edit"
                                 data-url="{% url 'edit_designation' desig.id %}"
                                 data-deptid="{{ desig.department.id|default:'' }}"
                                 data-name="{{ desig.name }}"
-                                data-desc="{{ desig.description|default:'' }}"
                                 data-bs-toggle="modal" data-bs-target="#editDesigModal">
                             <i class="bi bi-pencil-square"></i>
                         </button>
                         <form method="POST" action="{% url 'delete_designation' desig.id %}" class="d-inline" onsubmit="return confirm('Delete designation {{ desig.name }}?');">
                             {% csrf_token %}
-                            <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete"><i class="bi bi-trash"></i></button>
                         </form>
                     </td>
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="5" class="text-center text-muted py-4">No designations added yet. Click "+ Add Designation" to create one.</td>
+                    <td colspan="4" class="text-center text-muted py-4">No designations added yet. Click "+ Add Designation" to create one.</td>
                 </tr>
                 {% endfor %}
             </tbody>
@@ -104,13 +102,9 @@
                             {% endfor %}
                         </select>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold">Designation Title *</label>
-                        <input type="text" name="name" class="form-control" placeholder="e.g. Senior Developer, HR Manager" required>
-                    </div>
                     <div class="mb-2">
-                        <label class="form-label small fw-semibold">Description (Optional)</label>
-                        <textarea name="description" rows="3" class="form-control" placeholder="Role details or responsibilities..."></textarea>
+                        <label class="form-label small fw-semibold">Designation Title *</label>
+                        <input type="text" name="name" class="form-control" placeholder="e.g. Senior Developer, HR Manager, Gatekeeper" required>
                     </div>
                 </div>
                 <div class="modal-footer bg-light">
@@ -142,13 +136,9 @@
                             {% endfor %}
                         </select>
                     </div>
-                    <div class="mb-3">
+                    <div class="mb-2">
                         <label class="form-label small fw-semibold">Designation Title *</label>
                         <input type="text" name="name" id="editDesigName" class="form-control" required>
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label small fw-semibold">Description (Optional)</label>
-                        <textarea name="description" id="editDesigDesc" rows="3" class="form-control"></textarea>
                     </div>
                 </div>
                 <div class="modal-footer bg-light">
@@ -167,7 +157,6 @@
         $('#editDesigForm').attr('action', $(this).data('url'));
         $('#editDesigDept').val($(this).data('deptid'));
         $('#editDesigName').val($(this).data('name'));
-        $('#editDesigDesc').val($(this).data('desc'));
     });
 
     $('#searchDesigTable').on('keyup', function () {

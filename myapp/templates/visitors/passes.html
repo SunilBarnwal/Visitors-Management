@@ -1,0 +1,675 @@
+{% extends 'visitors/base.html' %}
+
+{% block title %}Gate Passes (Intern & Staff) - VMS{% endblock %}
+{% block page_heading %}Temporary & Long-Term Gate Passes{% endblock %}
+
+{% block content %}
+<div class="card card-box p-3 p-md-4">
+    <!-- Top Header & Controls -->
+    <div class="d-flex flex-column flex-xl-row justify-content-between align-items-stretch align-items-xl-center gap-2 mb-3">
+        <div>
+            <h5 class="fw-bold mb-0">Issued Gate Passes ({{ passes.count }})</h5>
+            <small class="text-muted">Manage 30-day / custom validity passes for <strong>Interns, Housekeeping & Outside Service Providers</strong>.</small>
+        </div>
+
+        <div class="d-flex flex-wrap flex-md-nowrap align-items-center gap-2">
+            <select id="categoryPassFilter" class="form-select form-select-sm" style="width: 155px;">
+                <option value="ALL">All Categories</option>
+                <option value="Internship">Internship</option>
+                <option value="Housekeeping">Housekeeping</option>
+                <option value="Service Provider">Service Provider</option>
+                <option value="Contractor">Contractor</option>
+                <option value="Other">Other</option>
+            </select>
+
+            <select id="statusPassFilter" class="form-select form-select-sm" style="width: 145px;">
+                <option value="ALL">All Status</option>
+                <option value="ACTIVE">Active (Valid)</option>
+                <option value="EXPIRING">Expiring Soon</option>
+                <option value="EXPIRED">Expired</option>
+                <option value="BLOCKED">Blocked</option>
+            </select>
+
+            <input type="text" id="searchPassTable" class="form-control form-control-sm" style="width: 200px;" placeholder="Search pass ID, name, agency...">
+
+            <div class="dropdown">
+                <button class="btn btn-sm btn-success dropdown-toggle fw-semibold text-nowrap" type="button" data-bs-toggle="dropdown">
+                    <i class="bi bi-download me-1"></i> Export
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                    <li><a class="dropdown-item" href="{% url 'export_passes' %}?format=excel"><i class="bi bi-file-earmark-excel text-success me-2"></i> Excel (.xlsx)</a></li>
+                    <li><a class="dropdown-item" href="{% url 'export_passes' %}?format=pdf"><i class="bi bi-file-earmark-pdf text-danger me-2"></i> PDF (.pdf)</a></li>
+                    <li><a class="dropdown-item" href="{% url 'export_passes' %}?format=csv"><i class="bi bi-filetype-csv text-primary me-2"></i> CSV (.csv)</a></li>
+                </ul>
+            </div>
+
+            {% if not is_hod_view %}
+            <button type="button" class="btn btn-sm btn-primary fw-semibold text-nowrap" data-bs-toggle="modal" data-bs-target="#addPassModal">
+                <i class="bi bi-person-badge me-1"></i> Issue New Pass
+            </button>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Passes Table -->
+    <div class="table-responsive">
+        <table class="table table-hover align-middle small mb-0" id="passMasterTable">
+            <thead class="table-light">
+                <tr>
+                    <th>Pass ID</th>
+                    <th>Pass Holder</th>
+                    <th>Category & Agency</th>
+                    <th>Validity Period</th>
+                    <th>Pass Status</th>
+                    <th>Access Switch</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in passes %}
+                <tr data-cat="{{ p.category }}"
+                    data-status="{% if not p.is_active %}BLOCKED{% elif p.is_expired %}EXPIRED{% elif p.days_remaining <= 5 %}EXPIRING{% else %}ACTIVE{% endif %}"
+                    class="{% if not p.is_active or p.is_expired %}table-secondary opacity-75{% endif %}">
+
+                    <td>
+                        <span class="badge bg-dark">{{ p.pass_number }}</span>
+                        {% if p.renewal_count > 0 %}
+                            <div class="mt-1"><span class="badge bg-info text-dark" style="font-size: 0.68rem;">Renewed ×{{ p.renewal_count }}</span></div>
+                        {% endif %}
+                    </td>
+
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            {% if p.photo %}
+                                <img src="{{ p.photo.url }}" alt="{{ p.holder_name }}" class="rounded-circle object-fit-cover border flex-shrink-0" style="width: 38px; height: 38px;">
+                            {% else %}
+                                <div class="rounded-circle bg-primary bg-opacity-10 text-primary fw-bold d-flex align-items-center justify-content-center border border-primary-subtle flex-shrink-0" style="width: 38px; height: 38px;">
+                                    {{ p.holder_name|slice:":1"|upper }}
+                                </div>
+                            {% endif %}
+                            <div>
+                                <div class="fw-bold text-dark">{{ p.holder_name }}</div>
+                                <small class="text-muted">{{ p.mobile }}{% if p.id_proof_number %} • ID: {{ p.id_proof_number }}{% endif %}</small>
+                            </div>
+                        </div>
+                    </td>
+
+                    <td>
+                        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">{{ p.category }}</span>
+                        <div class="fw-semibold text-dark mt-1">{{ p.organization|default:"Individual / Direct" }}</div>
+                        <small class="text-muted">Dept: {{ p.assigned_department|default:"General" }}</small>
+                    </td>
+
+                    <td>
+                        <div class="fw-semibold text-dark">{{ p.valid_from|date:"d M Y" }} → {{ p.valid_until|date:"d M Y" }}</div>
+                        {% if not p.is_expired %}
+                            <small class="{% if p.days_remaining <= 5 %}text-warning fw-bold{% else %}text-success{% endif %}">
+                                {{ p.days_remaining }} day{{ p.days_remaining|pluralize }} left
+                            </small>
+                        {% else %}
+                            <small class="text-danger fw-semibold">Validity Ended</small>
+                        {% endif %}
+                    </td>
+
+                    <td>
+                        {% if not p.is_active %}
+                            <span class="badge bg-danger"><i class="bi bi-slash-circle me-1"></i>Blocked</span>
+                        {% elif p.is_expired %}
+                            <span class="badge bg-warning text-dark"><i class="bi bi-clock-history me-1"></i>Expired</span>
+                        {% elif p.days_remaining <= 5 %}
+                            <span class="badge bg-warning text-dark"><i class="bi bi-exclamation-circle me-1"></i>Expiring Soon</span>
+                        {% else %}
+                            <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Valid / Active</span>
+                        {% endif %}
+                    </td>
+
+                    <td>
+                        <form method="POST" action="{% url 'toggle_pass_status' p.id %}" class="d-inline">
+                            {% csrf_token %}
+                            <div class="form-check form-switch d-inline-flex align-items-center gap-2 mb-0">
+                                <input class="form-check-input" type="checkbox" role="switch" id="passSwitch{{ p.id }}"
+                                       onchange="this.form.submit()" {% if p.is_active %}checked{% endif %} style="cursor: pointer;">
+                                <label class="form-check-label small fw-semibold {% if p.is_active %}text-success{% else %}text-danger{% endif %}"
+                                       for="passSwitch{{ p.id }}" style="cursor: pointer;">
+                                    {% if p.is_active %}Enabled{% else %}Revoked{% endif %}
+                                </label>
+                            </div>
+                        </form>
+                    </td>
+
+                    <td class="text-end text-nowrap">
+                        <!-- View / Print Digital Pass Card -->
+                        <button type="button"
+                            class="btn btn-sm btn-outline-dark view-pass-btn me-1"
+                            title="View & Print Pass Card"
+                            data-passno="{{ p.pass_number }}"
+                            data-name="{{ p.holder_name }}"
+                            data-gender="{{ p.gender }}"
+                            data-mobile="{{ p.mobile }}"
+                            data-idproof="{{ p.id_proof_number|default:'-' }}"
+                            data-cat="{{ p.category }}"
+                            data-org="{{ p.organization|default:'Direct' }}"
+                            data-dept="{{ p.assigned_department|default:'General' }}"
+                            data-reporting="{{ p.reporting_to|default:'-' }}"
+                            data-from="{{ p.valid_from|date:'d M Y' }}"
+                            data-until="{{ p.valid_until|date:'d M Y' }}"
+                            data-renewals="{{ p.renewal_count }}"
+                            data-photo="{% if p.photo %}{{ p.photo.url }}{% endif %}"
+                            data-status="{% if not p.is_active %}BLOCKED{% elif p.is_expired %}EXPIRED{% else %}ACTIVE{% endif %}"
+                            data-bs-toggle="modal"
+                            data-bs-target="#viewPassCardModal">
+                            <i class="bi bi-person-vcard"></i>
+                        </button>
+
+                        <!-- Renew Pass Button -->
+                        <button type="button"
+                            class="btn btn-sm btn-outline-success renew-pass-btn me-1"
+                            title="Renew Pass Validity"
+                            data-url="{% url 'renew_gate_pass' p.id %}"
+                            data-passno="{{ p.pass_number }}"
+                            data-name="{{ p.holder_name }}"
+                            data-cat="{{ p.category }}"
+                            data-curuntil="{{ p.valid_until|date:'d M Y' }}"
+                            data-curuntiliso="{{ p.valid_until|date:'Y-m-d' }}"
+                            data-bs-toggle="modal"
+                            data-bs-target="#renewPassModal">
+                            <i class="bi bi-arrow-repeat"></i> Renew
+                        </button>
+
+                        <!-- Delete Pass -->
+                        <form method="POST" action="{% url 'delete_gate_pass' p.id %}" class="d-inline" onsubmit="return confirm('Delete gate pass {{ p.pass_number }} ({{ p.holder_name }}) permanently?');">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Pass">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center text-muted py-4">
+                        No gate passes issued yet. Click <strong>"+ Issue New Pass"</strong> to create a 30-day or custom pass.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 1. ISSUE NEW PASS MODAL -->
+<div class="modal fade" id="addPassModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-fullscreen-sm-down">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-light">
+                <h5 class="modal-title fw-bold"><i class="bi bi-person-badge text-primary me-2"></i>Issue Temporary / Long-Term Gate Pass</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="{% url 'manage_passes' %}" enctype="multipart/form-data">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-5">
+                            <label class="form-label small fw-semibold">Pass Holder Full Name *</label>
+                            <input type="text" name="holder_name" class="form-control" placeholder="e.g. Amit Verma" required>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">Gender *</label>
+                            <select name="gender" class="form-select" required>
+                                <option value="Male">Male</option>
+                                <option value="Female">Female</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Mobile Number *</label>
+                            <input type="text" name="mobile" class="form-control" maxlength="10" pattern="[0-9]{10}" inputmode="numeric"
+                                   oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);" placeholder="10-digit mobile" required>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Pass Category *</label>
+                            <select name="category" class="form-select" required>
+                                <option value="Internship">Internship</option>
+                                <option value="Housekeeping">Housekeeping</option>
+                                <option value="Service Provider">Service Provider</option>
+                                <option value="Contractor">Contractor</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Company / College / Agency</label>
+                            <input type="text" name="organization" class="form-control" placeholder="e.g. CleanCare / RKDF Univ">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">ID Proof / Badge No. (Optional)</label>
+                            <input type="text" name="id_proof_number" class="form-control" placeholder="e.g. AADHAR-4521 / CLG-09">
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Assigned Department</label>
+                            <select name="assigned_department" class="form-select">
+                                <option value="General">General / All Areas</option>
+                                {% for dept in departments %}
+                                    <option value="{{ dept.name }}">{{ dept.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Reporting Supervisor / Host</label>
+                            <input type="text" name="reporting_to" list="empHostSuggestions" class="form-control" placeholder="Select or type HOD / Supervisor name">
+                            <datalist id="empHostSuggestions">
+                                {% for emp in employees %}
+                                    {% if emp.is_active %}
+                                        <option value="{{ emp.name }} ({{ emp.designation|default:emp.department }})">
+                                    {% endif %}
+                                {% endfor %}
+                            </datalist>
+                        </div>
+
+                        <!-- Duration Presets & Custom Dates -->
+                        <div class="col-12">
+                            <div class="border rounded p-3 bg-light">
+                                <label class="form-label small fw-bold text-primary mb-2">
+                                    <i class="bi bi-calendar-range me-1"></i> Pass Validity Duration (30 Days or Custom)
+                                </label>
+                                <div class="d-flex flex-wrap gap-2 mb-3">
+                                    <button type="button" class="btn btn-sm btn-outline-primary duration-preset-btn" data-days="7">7 Days</button>
+                                    <button type="button" class="btn btn-sm btn-outline-primary duration-preset-btn" data-days="15">15 Days</button>
+                                    <button type="button" class="btn btn-sm btn-primary duration-preset-btn active" data-days="30">30 Days</button>
+                                    <button type="button" class="btn btn-sm btn-outline-primary duration-preset-btn" data-days="60">60 Days</button>
+                                    <button type="button" class="btn btn-sm btn-outline-primary duration-preset-btn" data-days="90">90 Days</button>
+                                    <button type="button" class="btn btn-sm btn-outline-dark duration-preset-btn" data-days="custom">Custom Days</button>
+                                </div>
+
+                                <div class="row g-2">
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-semibold">Valid From *</label>
+                                        <input type="date" name="valid_from" id="addPassFrom" class="form-control form-control-sm" value="{{ today_iso }}" required>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-semibold">Duration (Days)</label>
+                                        <input type="number" id="addPassDays" class="form-control form-control-sm" min="1" max="365" value="30">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-semibold">Valid Until (Expiry) *</label>
+                                        <input type="date" name="valid_until" id="addPassUntil" class="form-control form-control-sm" required>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Profile Photo: Upload or Live Camera -->
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Pass Holder Photo (Upload or Live Camera)</label>
+                            <div class="d-flex flex-wrap gap-2 mb-2">
+                                <label class="btn btn-sm btn-outline-primary mb-0" style="cursor: pointer;">
+                                    <i class="bi bi-upload me-1"></i> Upload Image
+                                    <input type="file" name="photo" id="passPhotoFile" class="d-none" accept="image/*">
+                                </label>
+                                <button type="button" class="btn btn-sm btn-outline-dark" id="openPassCamBtn">
+                                    <i class="bi bi-camera-fill me-1"></i> Take Photo (Camera)
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-danger d-none" id="clearPassPhotoBtn">
+                                    <i class="bi bi-x-circle me-1"></i> Remove
+                                </button>
+                            </div>
+
+                            <div id="passCameraBox" class="border rounded p-2 bg-light mb-2 d-none" style="max-width: 320px;">
+                                <video id="passCameraVideo" autoplay playsinline class="w-100 rounded border bg-dark" style="max-height: 220px; object-fit: cover;"></video>
+                                <div class="d-flex gap-2 mt-2">
+                                    <button type="button" class="btn btn-sm btn-success flex-grow-1" id="capturePassCamBtn">
+                                        <i class="bi bi-camera me-1"></i> Capture
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-secondary" id="closePassCamBtn">Cancel</button>
+                                </div>
+                            </div>
+
+                            <div id="passPhotoPreviewWrap" class="d-none align-items-center gap-2 mt-1">
+                                <img id="passPhotoPreview" src="" alt="Preview" class="rounded-circle object-fit-cover border" style="width: 54px; height: 54px;">
+                                <small class="text-success fw-semibold" id="passPhotoStatusText">Photo ready</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm fw-semibold">Issue Gate Pass</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 2. RENEW GATE PASS MODAL -->
+<div class="modal fade" id="renewPassModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-light">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0"><i class="bi bi-arrow-repeat text-success me-2"></i>Renew Gate Pass</h5>
+                    <small class="text-muted"><span id="renewPassNo" class="fw-bold text-dark"></span> • <span id="renewPassHolder"></span></small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" id="renewPassForm">
+                {% csrf_token %}
+                <div class="modal-body small">
+                    <div class="alert alert-light border py-2 mb-3">
+                        Current Expiry Date: <strong class="text-danger" id="renewCurUntil">-</strong>
+                    </div>
+
+                    <label class="form-label fw-semibold">Quick Extension Presets</label>
+                    <div class="d-flex flex-wrap gap-2 mb-3">
+                        <button type="button" class="btn btn-sm btn-outline-success renew-preset-btn" data-days="7">+7 Days</button>
+                        <button type="button" class="btn btn-sm btn-outline-success renew-preset-btn" data-days="15">+15 Days</button>
+                        <button type="button" class="btn btn-sm btn-success renew-preset-btn active" data-days="30">+30 Days</button>
+                        <button type="button" class="btn btn-sm btn-outline-success renew-preset-btn" data-days="90">+90 Days</button>
+                    </div>
+
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label fw-semibold">Extend By (Days)</label>
+                            <input type="number" id="renewDaysInput" class="form-control form-control-sm" min="1" max="365" value="30">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-semibold">New Expiry Date *</label>
+                            <input type="date" name="new_valid_until" id="renewNewUntil" class="form-control form-control-sm" required>
+                        </div>
+                    </div>
+                    <small class="text-muted d-block mt-2">
+                        * If pass is already expired, extension starts from today (<strong>{{ today_iso }}</strong>). If still valid, days are added to the current expiry date.
+                    </small>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-success btn-sm fw-semibold">Confirm Renewal</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 3. DIGITAL PRINTABLE PASS CARD MODAL -->
+<div class="modal fade" id="viewPassCardModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 400px;">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-light py-2">
+                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-person-vcard text-primary me-1"></i> Digital Gate Pass Card</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-3" id="printablePassCard">
+                <div class="border rounded-3 overflow-hidden shadow-sm bg-white">
+                    <div class="bg-dark text-white px-3 py-2 d-flex justify-content-between align-items-center">
+                        <span class="fw-bold small"><i class="bi bi-shield-check text-info me-1"></i> CAMPUS GATE PASS</span>
+                        <span class="badge bg-primary" id="cardPassNo">PASS-000</span>
+                    </div>
+                    <div class="p-3 text-center">
+                        <img id="cardPhoto" src="" alt="Photo" class="rounded-circle object-fit-cover border border-2 border-primary mb-2 d-none" style="width: 82px; height: 82px;">
+                        <div id="cardAvatarFallback" class="rounded-circle bg-primary text-white fw-bold d-inline-flex align-items-center justify-content-center mb-2" style="width: 82px; height: 82px; font-size: 1.8rem;">
+                            P
+                        </div>
+                        <h5 class="fw-bold text-dark mb-0" id="cardHolderName">-</h5>
+                        <span class="badge bg-info text-dark mt-1" id="cardCategory">-</span>
+                        <div class="small text-muted mt-1" id="cardOrg">-</div>
+                    </div>
+                    <div class="px-3 pb-3 small">
+                        <div class="border-top pt-2 d-flex justify-content-between mb-1">
+                            <span class="text-muted">Mobile / ID:</span>
+                            <strong id="cardMobileId">-</strong>
+                        </div>
+                        <div class="d-flex justify-content-between mb-1">
+                            <span class="text-muted">Department:</span>
+                            <strong id="cardDept">-</strong>
+                        </div>
+                        <div class="d-flex justify-content-between mb-1">
+                            <span class="text-muted">Reporting To:</span>
+                            <strong id="cardReporting">-</strong>
+                        </div>
+                        <div class="bg-light rounded p-2 mt-2 border text-center">
+                            <div class="text-muted" style="font-size: 0.72rem;">VALIDITY PERIOD</div>
+                            <div class="fw-bold text-dark"><span id="cardFrom">-</span> &nbsp;→&nbsp; <span class="text-primary" id="cardUntil">-</span></div>
+                            <span class="badge mt-1" id="cardStatusBadge">ACTIVE</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-light py-2">
+                <button type="button" class="btn btn-outline-dark btn-sm" onclick="printGatePassCard()">
+                    <i class="bi bi-printer me-1"></i> Print Pass
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<canvas id="passCameraCanvas" class="d-none"></canvas>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // ================= DATE CALCULATION HELPERS =================
+    function addDaysToIso(isoDateStr, days) {
+        const parts = isoDateStr.split('-');
+        if (parts.length !== 3) return '';
+        const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        d.setDate(d.getDate() + Math.max(Number(days) - 1, 0));
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        return `${yyyy}-${mm}-${dd}`;
+    }
+
+    function addExactDaysToIso(isoDateStr, days) {
+        const parts = isoDateStr.split('-');
+        if (parts.length !== 3) return '';
+        const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        d.setDate(d.getDate() + Number(days));
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        return `${yyyy}-${mm}-${dd}`;
+    }
+
+    function syncAddPassDates() {
+        const fromVal = $('#addPassFrom').val();
+        const daysVal = parseInt($('#addPassDays').val(), 10);
+        if (fromVal && daysVal > 0) {
+            $('#addPassUntil').val(addDaysToIso(fromVal, daysVal));
+        }
+    }
+
+    $(document).ready(function () {
+        if (!$('#addPassFrom').val()) {
+            const now = new Date();
+            $('#addPassFrom').val(now.toISOString().split('T')[0]);
+        }
+        syncAddPassDates();
+    });
+
+    $('.duration-preset-btn').on('click', function () {
+        $('.duration-preset-btn').removeClass('btn-primary active').addClass('btn-outline-primary');
+        $(this).removeClass('btn-outline-primary btn-outline-dark').addClass('btn-primary active');
+        const days = $(this).data('days');
+        if (days === 'custom') {
+            $('#addPassDays').focus().select();
+        } else {
+            $('#addPassDays').val(days);
+            syncAddPassDates();
+        }
+    });
+
+    $('#addPassFrom, #addPassDays').on('change keyup', syncAddPassDates);
+
+    // ================= RENEWAL MODAL LOGIC =================
+    let renewBaseIso = '{{ today_iso }}';
+
+    function syncRenewDate() {
+        const days = parseInt($('#renewDaysInput').val(), 10);
+        if (renewBaseIso && days > 0) {
+            $('#renewNewUntil').val(addExactDaysToIso(renewBaseIso, days));
+        }
+    }
+
+    $(document).on('click', '.renew-pass-btn', function () {
+        const btn = $(this);
+        $('#renewPassForm').attr('action', btn.data('url'));
+        $('#renewPassNo').text(btn.data('passno'));
+        $('#renewPassHolder').text(`${btn.data('name')} (${btn.data('cat')})`);
+        $('#renewCurUntil').text(btn.data('curuntil'));
+
+        const todayIso = '{{ today_iso }}' || new Date().toISOString().split('T')[0];
+        const curUntilIso = btn.data('curuntiliso');
+        renewBaseIso = (curUntilIso && curUntilIso >= todayIso) ? curUntilIso : todayIso;
+
+        $('#renewDaysInput').val(30);
+        $('.renew-preset-btn').removeClass('btn-success active').addClass('btn-outline-success');
+        $('.renew-preset-btn[data-days="30"]').removeClass('btn-outline-success').addClass('btn-success active');
+        syncRenewDate();
+    });
+
+    $('.renew-preset-btn').on('click', function () {
+        $('.renew-preset-btn').removeClass('btn-success active').addClass('btn-outline-success');
+        $(this).removeClass('btn-outline-success').addClass('btn-success active');
+        $('#renewDaysInput').val($(this).data('days'));
+        syncRenewDate();
+    });
+
+    $('#renewDaysInput').on('change keyup', syncRenewDate);
+
+    // ================= CAMERA & UPLOAD PHOTO HANDLER =================
+    let passCamStream = null;
+
+    function stopPassCamera() {
+        if (passCamStream) {
+            passCamStream.getTracks().forEach(t => t.stop());
+            passCamStream = null;
+        }
+        $('#passCameraBox').addClass('d-none');
+    }
+
+    $('#passPhotoFile').on('change', function () {
+        stopPassCamera();
+        const file = this.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = e => {
+            $('#passPhotoPreview').attr('src', e.target.result);
+            $('#passPhotoPreviewWrap').removeClass('d-none').addClass('d-flex');
+            $('#clearPassPhotoBtn').removeClass('d-none');
+            $('#passPhotoStatusText').text(file.name);
+        };
+        reader.readAsDataURL(file);
+    });
+
+    $('#openPassCamBtn').on('click', async function () {
+        stopPassCamera();
+        try {
+            passCamStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+            document.getElementById('passCameraVideo').srcObject = passCamStream;
+            $('#passCameraBox').removeClass('d-none');
+        } catch (err) {
+            alert('Camera access blocked or unavailable! Please use "Upload Image".');
+        }
+    });
+
+    $('#capturePassCamBtn').on('click', function () {
+        const video = document.getElementById('passCameraVideo');
+        const canvas = document.getElementById('passCameraCanvas');
+        canvas.width = video.videoWidth || 400;
+        canvas.height = video.videoHeight || 400;
+        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        canvas.toBlob(function (blob) {
+            const file = new File([blob], `pass_cam_${Date.now()}.jpg`, { type: 'image/jpeg' });
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            document.getElementById('passPhotoFile').files = dt.files;
+
+            $('#passPhotoPreview').attr('src', canvas.toDataURL('image/jpeg'));
+            $('#passPhotoPreviewWrap').removeClass('d-none').addClass('d-flex');
+            $('#clearPassPhotoBtn').removeClass('d-none');
+            $('#passPhotoStatusText').text('Camera photo captured');
+            stopPassCamera();
+        }, 'image/jpeg', 0.9);
+    });
+
+    $('#closePassCamBtn').on('click', stopPassCamera);
+
+    $('#clearPassPhotoBtn').on('click', function () {
+        stopPassCamera();
+        $('#passPhotoFile').val('');
+        $('#passPhotoPreviewWrap').addClass('d-none').removeClass('d-flex');
+        $(this).addClass('d-none');
+    });
+
+    $('#addPassModal').on('hidden.bs.modal', stopPassCamera);
+
+    // ================= DIGITAL PASS CARD VIEW & PRINT =================
+    $(document).on('click', '.view-pass-btn', function () {
+        const btn = $(this);
+        const name = btn.data('name') || 'P';
+        const photoUrl = btn.data('photo');
+        const status = btn.data('status');
+
+        $('#cardPassNo').text(btn.data('passno'));
+        $('#cardHolderName').text(name);
+        $('#cardCategory').text(btn.data('cat'));
+        $('#cardOrg').text(btn.data('org'));
+        $('#cardMobileId').text(`${btn.data('mobile')} (${btn.data('idproof')})`);
+        $('#cardDept').text(btn.data('dept'));
+        $('#cardReporting').text(btn.data('reporting'));
+        $('#cardFrom').text(btn.data('from'));
+        $('#cardUntil').text(btn.data('until'));
+
+        const badge = $('#cardStatusBadge');
+        badge.removeClass('bg-success bg-danger bg-warning text-dark');
+        if (status === 'ACTIVE') {
+            badge.addClass('bg-success').text('VALID PASS');
+        } else if (status === 'EXPIRED') {
+            badge.addClass('bg-warning text-dark').text('EXPIRED');
+        } else {
+            badge.addClass('bg-danger').text('REVOKED / BLOCKED');
+        }
+
+        if (photoUrl) {
+            $('#cardPhoto').attr('src', photoUrl).removeClass('d-none');
+            $('#cardAvatarFallback').addClass('d-none');
+        } else {
+            $('#cardPhoto').addClass('d-none').attr('src', '');
+            $('#cardAvatarFallback').removeClass('d-none').text(name.charAt(0).toUpperCase());
+        }
+    });
+
+    function printGatePassCard() {
+        const cardHtml = document.getElementById('printablePassCard').innerHTML;
+        const win = window.open('', '_blank', 'width=460,height=620');
+        win.document.write(`
+            <html><head><title>Print Gate Pass</title>
+            <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+            </head><body class="p-4">${cardHtml}
+            <script>window.onload = function(){ window.print(); window.close(); };<\/script>
+            </body></html>
+        `);
+        win.document.close();
+    }
+
+    // ================= SEARCH & FILTERS =================
+    function filterPasses() {
+        const q = $('#searchPassTable').val().toLowerCase();
+        const cat = $('#categoryPassFilter').val();
+        const st = $('#statusPassFilter').val();
+
+        $('#passMasterTable tbody tr').each(function () {
+            const matchText = $(this).text().toLowerCase().indexOf(q) > -1;
+            const matchCat = (cat === 'ALL') || ($(this).data('cat') === cat);
+            const matchSt = (st === 'ALL') || ($(this).data('status') === st);
+            $(this).toggle(matchText && matchCat && matchSt);
+        });
+    }
+
+    $('#searchPassTable').on('keyup', filterPasses);
+    $('#categoryPassFilter, #statusPassFilter').on('change', filterPasses);
+</script>
+{% endblock %}

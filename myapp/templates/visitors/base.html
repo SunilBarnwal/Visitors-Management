@@ -10,7 +10,6 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" integrity="sha512-QeR2VH+lsBE5LSAe1Q5EnTBbe7XTBubt8dG93Y7gidSgdMCr8nVqKcfKAMyN96SV8KDbZVTDXChatu5G2KQGzg==" crossorigin="anonymous" referrerpolicy="no-referrer">
     <link href="{% static 'css/style.css' %}" rel="stylesheet">
     <link href="{% static 'css/responsive.css' %}" rel="stylesheet">
-
 </head>
 <body>
 
@@ -39,6 +38,8 @@
                     <span class="text-white fw-semibold">{{ request.user.first_name|default:request.user.username }}</span>
                     {% if request.user.is_superuser %}
                         <span class="badge bg-danger ms-1">Admin</span>
+                    {% elif request.user.dept_head_profile %}
+                        <span class="badge bg-warning text-dark ms-1">HOD</span>
                     {% else %}
                         <span class="badge bg-info text-dark ms-1">Gatekeeper</span>
                     {% endif %}
@@ -47,7 +48,13 @@
         </div>
 
         <nav class="nav flex-column mt-3">
-            {% if request.user.is_superuser or request.user.gatekeeperprofile.can_view_dashboard %}
+            {% if request.user.dept_head_profile %}
+            <a href="{% url 'hod_dashboard' %}" title="HOD Dashboard"
+               class="nav-link text-white px-3 py-2 rounded mb-1 {% if request.resolver_match.url_name == 'hod_dashboard' %}active bg-primary{% endif %}">
+                <i class="bi bi-speedometer2 me-2"></i>
+                <span class="sidebar-text">HOD Dashboard</span>
+            </a>
+            {% elif request.user.is_superuser or request.user.gatekeeperprofile.can_view_dashboard %}
             <a href="{% url 'dashboard_overview' %}" title="Dashboard"
                class="nav-link text-white px-3 py-2 rounded mb-1 {% if request.resolver_match.url_name == 'dashboard_overview' %}active bg-primary{% endif %}">
                 <i class="bi bi-speedometer2 me-2"></i>
@@ -107,19 +114,19 @@
                 </div>
             {% endif %}
 
-            {% if request.user.is_superuser or request.user.gatekeeperprofile.can_manage_gatekeepers %}
-                <a href="{% url 'manage_gatekeepers' %}" title="Gatekeepers"
-                   class="nav-link text-white px-3 py-2 mt-1 rounded {% if request.resolver_match.url_name == 'manage_gatekeepers' %}active bg-primary{% endif %}">
-                    <i class="bi bi-shield-lock me-2"></i>
-                    <span class="sidebar-text">Gatekeepers (Add/List)</span>
-                </a>
-            {% endif %}
-
-            <a href="{% url 'index' %}" title="Gate Entry Register"
+            <a href="{% url 'index' %}" title="{% if request.user.dept_head_profile %}Department Visitors{% else %}Gate Entry Register{% endif %}"
                class="nav-link text-white px-3 py-2 rounded mt-1 mb-1 {% if request.resolver_match.url_name == 'index' %}active bg-primary{% endif %}">
                 <i class="bi bi-door-open me-2"></i>
-                <span class="sidebar-text">Gate Entry Register</span>
+                <span class="sidebar-text">{% if request.user.dept_head_profile %}Department Visitors{% else %}Gate Entry Register{% endif %}</span>
             </a>
+
+            {% if request.user.is_superuser or request.user.gatekeeperprofile.can_manage_passes %}
+                <a href="{% url 'manage_passes' %}" title="Gate Passes"
+                   class="nav-link text-white px-3 py-2 mt-1 rounded {% if request.resolver_match.url_name == 'manage_passes' %}active bg-primary{% endif %}">
+                    <i class="bi bi-person-badge me-2"></i>
+                    <span class="sidebar-text">Gate Passes</span>
+                </a>
+            {% endif %}
 
             <hr class="border-secondary my-3">
             <a href="{% url 'account_settings' %}" title="Settings"
@@ -145,8 +152,8 @@
             </div>
 
             <div class="d-flex align-items-center gap-3">
-                {% if request.user.is_superuser %}
-                <!-- Admin Notification Bell Icon with Red Dot -->
+                {% if request.user.is_superuser or request.user.dept_head_profile %}
+                <!-- Admin & Department Head Notification Bell Icon with Red Dot -->
                 <div class="dropdown">
                     <button class="btn btn-light border btn-sm position-relative px-2 py-1" type="button" id="adminBellBtn" data-bs-toggle="dropdown" aria-expanded="false" title="Visitor Notifications">
                         <i class="bi bi-bell-fill fs-6 text-dark"></i>
@@ -161,7 +168,9 @@
                             <div class="text-center text-muted small py-3">No new visitor requests.</div>
                         </div>
                         <div class="border-top p-2 text-center bg-light rounded-bottom">
-                            <a href="{% url 'index' %}" class="small fw-semibold text-decoration-none">Open Approval Register →</a>
+                            <a href="{% if request.user.dept_head_profile %}{% url 'hod_dashboard' %}{% else %}{% url 'index' %}{% endif %}" class="small fw-semibold text-decoration-none">
+                                Open Approval Panel →
+                            </a>
                         </div>
                     </div>
                 </div>
@@ -302,8 +311,7 @@
         setInterval(() => $('#liveClock').text(new Date().toLocaleTimeString()), 1000);
 
         // ================= AUTO-LOGOUT AFTER 30 MINUTES OF INACTIVITY =================
-        // (Does NOT logout on browser tab switch; checks real user activity)
-        const INACTIVITY_LIMIT_MS = 30 * 60 * 1000; // 30 Minutes
+        const INACTIVITY_LIMIT_MS = 30 * 60 * 1000;
         let lastUserActivityTime = Date.now();
 
         function resetInactivityTimer() {
@@ -318,16 +326,17 @@
             if (Date.now() - lastUserActivityTime >= INACTIVITY_LIMIT_MS) {
                 window.location.href = "{% url 'logout' %}";
             }
-        }, 15000); // Check every 15 seconds
+        }, 15000);
 
-        // ================= GLOBAL LIVE NOTIFICATION MONITOR =================
-        const globalIsAdmin = {{ request.user.is_superuser|yesno:"true,false" }};
+        // ================= GLOBAL LIVE NOTIFICATION MONITOR (Admin, HOD & Gatekeeper) =================
+        const globalCanApprove = {{ request.user.is_superuser|yesno:"true,false" }} || {% if request.user.dept_head_profile %}true{% else %}false{% endif %};
+        const approvalTargetUrl = "{% if request.user.dept_head_profile %}{% url 'hod_dashboard' %}{% else %}{% url 'index' %}{% endif %}";
         let prevPendingGlobal = null;
         let prevApprovedGlobal = null;
 
         function pollGlobalNotifications() {
             $.get('/vms/overview-sync/', function (res) {
-                if (globalIsAdmin) {
+                if (globalCanApprove) {
                     const pCount = res.pending_count;
                     $('#bellDropdownCount').text(pCount);
 
@@ -336,7 +345,7 @@
                         const listBox = $('#bellDropdownList').empty();
                         res.pending_visitors.forEach(v => {
                             listBox.append(`
-                                <a href="{% url 'index' %}" class="d-block text-decoration-none p-2 rounded hover-bg border-bottom">
+                                <a href="${approvalTargetUrl}" class="d-block text-decoration-none p-2 rounded hover-bg border-bottom">
                                     <div class="d-flex justify-content-between">
                                         <strong class="small text-dark">${v.name}</strong>
                                         <small class="text-muted">${v.requested_at}</small>
@@ -361,8 +370,8 @@
                 } else {
                     if (prevApprovedGlobal !== null && res.approved_count > prevApprovedGlobal) {
                         showFloatingPopup(
-                            'Visitor Approved by Admin!',
-                            'Admin permitted entry. Click <strong>Mark IN</strong> in the register.',
+                            'Visitor Approved!',
+                            'Entry permission granted. Click <strong>Mark IN</strong> in the register.',
                             'success',
                             true
                         );
@@ -373,7 +382,6 @@
         }
 
         $(document).ready(function () {
-            // Django flash messages auto-remove after 3 seconds
             setTimeout(function () {
                 $('main > .alert').fadeOut(300, function () { $(this).remove(); });
             }, 3000);

@@ -64,7 +64,6 @@
                         <span class="text-muted"><i class="bi bi-envelope me-2 text-primary"></i>Email</span>
                         <span class="fw-semibold text-dark">{{ gk_profile.email|default:"-" }}</span>
                     </div>
-
                     {% endif %}
 
                     <div class="info-pill-row">
@@ -79,11 +78,11 @@
                     <div class="d-flex flex-wrap gap-1">
                         <span class="badge {% if gk_profile.can_view_dashboard %}bg-success-subtle text-success border border-success-subtle{% else %}bg-light text-muted border text-decoration-line-through{% endif %}">Dashboard</span>
                         <span class="badge bg-success-subtle text-success border border-success-subtle">Gate Register</span>
+                        {% if gk_profile.can_manage_passes %}<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Gate Passes</span>{% endif %}
                         {% if gk_profile.can_manage_departments %}<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Department</span>{% endif %}
                         {% if gk_profile.can_manage_designations %}<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Designation</span>{% endif %}
                         {% if gk_profile.can_manage_employees %}<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Employees</span>{% endif %}
                         {% if gk_profile.can_manage_purposes %}<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Visit Purposes</span>{% endif %}
-                        {% if gk_profile.can_manage_gatekeepers %}<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Gatekeepers</span>{% endif %}
                     </div>
                 </div>
                 {% endif %}
@@ -260,7 +259,7 @@
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                         <div>
                             <h6 class="fw-bold text-dark mb-0">Gatekeeper Menu Access Control</h6>
-                            <small class="text-muted">Click any gatekeeper row to grant or revoke Dashboard & Master sub-menus</small>
+                            <small class="text-muted">Click any gatekeeper row to grant or revoke Dashboard, Gate Passes & Master sub-menus</small>
                         </div>
                         <div class="input-group input-group-sm" style="width: 230px;">
                             <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
@@ -295,7 +294,7 @@
                                 </div>
 
                                 <div class="d-flex align-items-center gap-2">
-                                    {% if gk.can_manage_departments or gk.can_manage_designations or gk.can_manage_employees or gk.can_manage_purposes or gk.can_manage_gatekeepers %}
+                                    {% if gk.can_manage_passes or gk.can_manage_departments or gk.can_manage_designations or gk.can_manage_employees or gk.can_manage_purposes %}
                                         <span class="badge bg-warning-subtle text-dark border border-warning-subtle d-none d-sm-inline">Elevated Access</span>
                                     {% else %}
                                         <span class="badge bg-light text-muted border d-none d-sm-inline">Standard</span>
@@ -323,17 +322,17 @@
 
                                 <!-- 2-Column Clean Grid -->
                                 <div class="row g-3 small">
-                                    <!-- Column 1: General & Admin Menus -->
+                                    <!-- Column 1: General & Pass Menus -->
                                     <div class="col-md-6">
                                         <div class="perm-group-box">
-                                            <div class="perm-group-title"><i class="bi bi-grid-1x2 text-primary me-1"></i>General & Admin Menus</div>
+                                            <div class="perm-group-title"><i class="bi bi-grid-1x2 text-primary me-1"></i>General & Pass Menus</div>
                                             <div class="form-check form-switch mb-2">
                                                 <input class="form-check-input perm-default" type="checkbox" name="can_view_dashboard" id="pDash{{ gk.id }}" {% if gk.can_view_dashboard %}checked{% endif %}>
                                                 <label class="form-check-label fw-semibold text-dark" for="pDash{{ gk.id }}">Dashboard</label>
                                             </div>
                                             <div class="form-check form-switch mb-0">
-                                                <input class="form-check-input" type="checkbox" name="can_manage_gatekeepers" id="pGk{{ gk.id }}" {% if gk.can_manage_gatekeepers %}checked{% endif %}>
-                                                <label class="form-check-label fw-semibold text-dark" for="pGk{{ gk.id }}">Gatekeepers (Add/List)</label>
+                                                <input class="form-check-input" type="checkbox" name="can_manage_passes" id="pPass{{ gk.id }}" {% if gk.can_manage_passes %}checked{% endif %}>
+                                                <label class="form-check-label fw-semibold text-dark" for="pPass{{ gk.id }}">Gate Passes (Issue & Renew)</label>
                                             </div>
                                         </div>
                                     </div>

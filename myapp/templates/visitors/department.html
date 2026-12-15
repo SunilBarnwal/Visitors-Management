@@ -9,7 +9,7 @@
         <h5 class="fw-bold mb-0">All Departments ({{ departments.count }})</h5>
         
         <div class="d-flex flex-wrap flex-md-nowrap align-items-center gap-2">
-            <input type="text" id="searchDeptTable" class="form-control form-control-sm" style="width: 220px;" placeholder="Search department...">
+            <input type="text" id="searchDeptTable" class="form-control form-control-sm" style="width: 220px;" placeholder="Search department or HOD...">
             
             <button type="button" class="btn btn-sm btn-primary fw-semibold text-nowrap" data-bs-toggle="modal" data-bs-target="#addDeptModal">
                 <i class="bi bi-plus-circle me-1"></i> Add Department
@@ -32,35 +32,54 @@
         <table class="table table-hover align-middle small mb-0" id="deptTable">
             <thead class="table-light">
                 <tr>
-                    <th style="width: 50px;">#</th>
+                    <th style="width: 55px;">#</th>
                     <th>Department Name</th>
-                    <th>Description</th>
-                    <th class="text-end" style="width: 110px;">Action</th>
+                    <th>Department Head (HOD)</th>
+                    <th>HOD Login ID</th>
+                    <th class="text-end" style="width: 115px;">Action</th>
                 </tr>
             </thead>
             <tbody>
                 {% for dept in departments %}
+                {% with hod_prof=dept.head_profiles.first %}
                 <tr>
                     <td>{{ forloop.counter }}</td>
-                    <td class="fw-bold text-dark text-nowrap">{{ dept.name }}</td>
-                    <td class="text-muted">{{ dept.description|default:"-" }}</td>
+                    <td class="fw-bold text-dark">{{ dept.name }}</td>
+                    <td>
+                        {% if dept.head %}
+                            <span class="fw-semibold text-dark">{{ dept.head.name }}</span>
+                            <small class="text-muted d-block">{{ dept.head.emp_id }}{% if dept.head.designation %} • {{ dept.head.designation }}{% endif %}</small>
+                        {% else %}
+                            <span class="text-muted fst-italic">Not Assigned</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if hod_prof %}
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">@{{ hod_prof.user.username }}</span>
+                        {% else %}
+                            <span class="text-muted">-</span>
+                        {% endif %}
+                    </td>
                     <td class="text-end text-nowrap">
                         <button type="button" class="btn btn-sm btn-outline-primary edit-dept-btn me-1"
+                                title="Edit"
                                 data-url="{% url 'edit_department' dept.id %}"
                                 data-name="{{ dept.name }}"
-                                data-desc="{{ dept.description|default:'' }}"
+                                data-headid="{% if dept.head %}{{ dept.head.id }}{% endif %}"
+                                data-hoduser="{% if hod_prof %}{{ hod_prof.user.username }}{% endif %}"
                                 data-bs-toggle="modal" data-bs-target="#editDeptModal">
                             <i class="bi bi-pencil-square"></i>
                         </button>
                         <form method="POST" action="{% url 'delete_department' dept.id %}" class="d-inline" onsubmit="return confirm('Delete department {{ dept.name }}?');">
                             {% csrf_token %}
-                            <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete"><i class="bi bi-trash"></i></button>
                         </form>
                     </td>
                 </tr>
+                {% endwith %}
                 {% empty %}
                 <tr>
-                    <td colspan="4" class="text-center text-muted py-4">No departments added yet. Click "+ Add Department" to create one.</td>
+                    <td colspan="5" class="text-center text-muted py-4">No departments added yet. Click "+ Add Department" to create one.</td>
                 </tr>
                 {% endfor %}
             </tbody>
@@ -81,11 +100,32 @@
                 <div class="modal-body">
                     <div class="mb-3">
                         <label class="form-label small fw-semibold">Department Name *</label>
-                        <input type="text" name="name" class="form-control" placeholder="e.g. IT, HR, Sales, Accounts" required>
+                        <input type="text" name="name" id="addDeptNameInput" class="form-control" placeholder="e.g. IT, HR, Sales, Security" required>
                     </div>
+
                     <div class="mb-2">
-                        <label class="form-label small fw-semibold">Description (Optional)</label>
-                        <textarea name="description" rows="3" class="form-control" placeholder="Short description about department responsibilities..."></textarea>
+                        <label class="form-label small fw-semibold">Assign Department Head (Same Dept Only)</label>
+                        <select name="head_emp_id" id="addDeptHeadSelect" class="form-select">
+                            <option value="">-- No Department Head (Admin Approves) --</option>
+                            {% for emp in employees %}
+                                <option value="{{ emp.id }}" data-dept="{{ emp.department }}">{{ emp.name }} ({{ emp.emp_id }})</option>
+                            {% endfor %}
+                        </select>
+                        <small class="text-muted">Only employees in this department can be assigned as HOD (add employees first, then edit department to assign HOD).</small>
+                    </div>
+
+                    <div id="addHodLoginBox" class="border rounded p-3 bg-light mt-3 d-none">
+                        <div class="small fw-bold text-primary mb-2"><i class="bi bi-shield-lock me-1"></i>Department Head Login Credentials</div>
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold">HOD Username *</label>
+                                <input type="text" name="hod_username" id="addHodUsername" class="form-control form-control-sm" placeholder="e.g. hod_it">
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold">HOD Password *</label>
+                                <input type="password" name="hod_password" id="addHodPassword" class="form-control form-control-sm" placeholder="Set password">
+                            </div>
+                        </div>
                     </div>
                 </div>
                 <div class="modal-footer bg-light">
@@ -112,9 +152,31 @@
                         <label class="form-label small fw-semibold">Department Name *</label>
                         <input type="text" name="name" id="editDeptName" class="form-control" required>
                     </div>
+
                     <div class="mb-2">
-                        <label class="form-label small fw-semibold">Description (Optional)</label>
-                        <textarea name="description" id="editDeptDesc" rows="3" class="form-control"></textarea>
+                        <label class="form-label small fw-semibold">Department Head (HOD — Same Dept Only)</label>
+                        <select name="head_emp_id" id="editDeptHeadSelect" class="form-select">
+                            <option value="">-- No Department Head (Remove HOD) --</option>
+                            {% for emp in employees %}
+                                <option value="{{ emp.id }}" data-dept="{{ emp.department }}">{{ emp.name }} ({{ emp.emp_id }}{% if emp.designation %} - {{ emp.designation }}{% endif %})</option>
+                            {% endfor %}
+                        </select>
+                        <small class="text-muted">Only active employees belonging to this department are listed above.</small>
+                    </div>
+
+                    <div id="editHodLoginBox" class="border rounded p-3 bg-light mt-3 d-none">
+                        <div class="small fw-bold text-primary mb-2"><i class="bi bi-shield-lock me-1"></i>Department Head Login Credentials</div>
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold">HOD Username *</label>
+                                <input type="text" name="hod_username" id="editHodUsername" class="form-control form-control-sm" placeholder="e.g. hod_it">
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold">New Password</label>
+                                <input type="password" name="hod_password" id="editHodPassword" class="form-control form-control-sm" placeholder="Leave blank to keep same">
+                            </div>
+                        </div>
+                        <small class="text-muted d-block mt-1">* Required if assigning a new Department Head.</small>
                     </div>
                 </div>
                 <div class="modal-footer bg-light">
@@ -129,10 +191,74 @@
 
 {% block extra_js %}
 <script>
+    function filterDeptEmployeeDropdown(selectSelector, deptName) {
+        const cleanDept = String(deptName || '').trim().toLowerCase();
+        const selectEl = $(selectSelector);
+        selectEl.find('option').each(function () {
+            if (!$(this).val()) {
+                $(this).show().prop('disabled', false);
+                return;
+            }
+            const optDept = String($(this).data('dept') || '').trim().toLowerCase();
+            if (cleanDept && optDept === cleanDept) {
+                $(this).show().prop('disabled', false);
+            } else {
+                $(this).hide().prop('disabled', true);
+            }
+        });
+    }
+
+    // Filter Add Modal HOD dropdown based on typed department name
+    $('#addDeptNameInput').on('input', function () {
+        $('#addDeptHeadSelect').val('').trigger('change');
+        filterDeptEmployeeDropdown('#addDeptHeadSelect', $(this).val());
+    });
+
+    $('#addDeptModal').on('show.bs.modal', function () {
+        filterDeptEmployeeDropdown('#addDeptHeadSelect', $('#addDeptNameInput').val());
+    });
+
+    // Toggle HOD Credentials Box in Add Department Modal
+    $('#addDeptHeadSelect').on('change', function () {
+        if ($(this).val()) {
+            $('#addHodLoginBox').removeClass('d-none');
+            $('#addHodUsername, #addHodPassword').prop('required', true);
+        } else {
+            $('#addHodLoginBox').addClass('d-none');
+            $('#addHodUsername, #addHodPassword').prop('required', false).val('');
+        }
+    });
+
+    // Toggle HOD Credentials Box in Edit Department Modal
+    let initialEditHeadId = '';
+
+    function syncEditHodBox() {
+        const selectedHead = $('#editDeptHeadSelect').val();
+        if (selectedHead) {
+            $('#editHodLoginBox').removeClass('d-none');
+            $('#editHodUsername').prop('required', true);
+            $('#editHodPassword').prop('required', selectedHead !== initialEditHeadId);
+        } else {
+            $('#editHodLoginBox').addClass('d-none');
+            $('#editHodUsername, #editHodPassword').prop('required', false).val('');
+        }
+    }
+
+    $('#editDeptHeadSelect').on('change', syncEditHodBox);
+
     $(document).on('click', '.edit-dept-btn', function () {
-        $('#editDeptForm').attr('action', $(this).data('url'));
-        $('#editDeptName').val($(this).data('name'));
-        $('#editDeptDesc').val($(this).data('desc'));
+        const btn = $(this);
+        const deptName = btn.data('name');
+        $('#editDeptForm').attr('action', btn.data('url'));
+        $('#editDeptName').val(deptName);
+
+        filterDeptEmployeeDropdown('#editDeptHeadSelect', deptName);
+
+        initialEditHeadId = String(btn.data('headid') || '');
+        $('#editDeptHeadSelect').val(initialEditHeadId);
+        $('#editHodUsername').val(btn.data('hoduser') || '');
+        $('#editHodPassword').val('');
+        syncEditHodBox();
     });
 
     $('#searchDeptTable').on('keyup', function () {

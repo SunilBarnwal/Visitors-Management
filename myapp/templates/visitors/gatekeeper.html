@@ -4,16 +4,16 @@
 {% block page_heading %}Gatekeeper Accounts (Admin Only){% endblock %}
 
 {% block content %}
-<div class="card card-box p-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+<div class="card card-box p-3 p-md-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center gap-2 mb-3">
         <h5 class="fw-bold mb-0">Active Gatekeepers ({{ gatekeepers.count }})</h5>
-        <div class="d-flex gap-2">
-            <input type="text" id="searchGatekeeper" class="form-control form-control-sm" style="width: 250px;" placeholder="Search name, username, gate, shift...">
+        <div class="d-flex flex-wrap flex-md-nowrap align-items-center gap-2">
+            <input type="text" id="searchGatekeeper" class="form-control form-control-sm" style="width: 220px;" placeholder="Search name, username, gate...">
             <button type="button" class="btn btn-sm btn-success fw-semibold text-nowrap" data-bs-toggle="modal" data-bs-target="#addGatekeeperModal">
                 <i class="bi bi-shield-plus me-1"></i> Create Gatekeeper
             </button>
             <div class="dropdown">
-                <button class="btn btn-sm btn-outline-success dropdown-toggle fw-semibold" type="button" data-bs-toggle="dropdown">
+                <button class="btn btn-sm btn-outline-success dropdown-toggle fw-semibold text-nowrap" type="button" data-bs-toggle="dropdown">
                     <i class="bi bi-download me-1"></i> Export
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end shadow-sm">
@@ -22,31 +22,47 @@
                     <li><a class="dropdown-item" href="{% url 'export_master_data' 'gatekeepers' %}?format=csv"><i class="bi bi-filetype-csv text-primary me-2"></i> CSV (.csv)</a></li>
                 </ul>
             </div>
-        </div>  
+        </div>
     </div>
 
     <div class="table-responsive">
-        <table class="table table-hover align-middle small" id="gatekeeperTable">
+        <table class="table table-hover align-middle small mb-0" id="gatekeeperTable">
             <thead class="table-light">
                 <tr>
-                    <th>Name</th>
+                    <th>Gatekeeper</th>
                     <th>Username</th>
-                    <th>Gender</th>
-                    <th>Mobile</th>
-                    <th>Email</th>
+                    <th>Mobile & Email</th>
                     <th>Gate & Shift</th>
-                    <th>Account Status</th>
+                    <th>Status</th>
                     <th class="text-end">Action</th>
                 </tr>
             </thead>
             <tbody>
                 {% for gk in gatekeepers %}
                 <tr class="{% if not gk.user.is_active %}table-secondary opacity-75{% endif %}">
-                    <td class="fw-bold text-dark">{{ gk.user.first_name|default:gk.user.username }}</td>
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            {% if gk.employee and gk.employee.photo %}
+                                <img src="{{ gk.employee.photo.url }}" alt="{{ gk.user.first_name }}" class="rounded-circle object-fit-cover border" style="width: 36px; height: 36px;">
+                            {% else %}
+                                <div class="rounded-circle bg-primary bg-opacity-10 text-primary fw-bold d-flex align-items-center justify-content-center border border-primary-subtle" style="width: 36px; height: 36px;">
+                                    {{ gk.user.first_name|default:gk.user.username|slice:":1"|upper }}
+                                </div>
+                            {% endif %}
+                            <div>
+                                <div class="fw-bold text-dark">{{ gk.user.first_name|default:gk.user.username }}</div>
+                                <small class="text-muted">
+                                    {{ gk.gender|default:"-" }}
+                                    {% if gk.employee %} • <span class="text-primary fw-semibold">{{ gk.employee.emp_id }}</span> ({{ gk.employee.department }}){% endif %}
+                                </small>
+                            </div>
+                        </div>
+                    </td>
                     <td><span class="badge bg-primary">{{ gk.user.username }}</span></td>
-                    <td>{{ gk.gender|default:"-" }}</td>
-                    <td>{{ gk.mobile }}</td>
-                    <td>{{ gk.email|default:"-" }}</td>
+                    <td>
+                        <div class="fw-semibold text-dark">{{ gk.mobile }}</div>
+                        <small class="text-muted">{{ gk.email|default:"-" }}</small>
+                    </td>
                     <td>
                         <span class="fw-semibold">{{ gk.gate_number }}</span>
                         <span class="badge bg-light text-dark border ms-1">{{ gk.shift }}</span>
@@ -68,7 +84,7 @@
                             data-username="{{ gk.user.username }}"
                             data-gender="{{ gk.gender }}"
                             data-mobile="{{ gk.mobile }}"
-                            data-email="{{ gk.email }}"
+                            data-email="{{ gk.email|default:'' }}"
                             data-gate="{{ gk.gate_number }}"
                             data-shift="{{ gk.shift }}"
                             data-bs-toggle="modal"
@@ -101,7 +117,7 @@
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="7" class="text-center text-muted py-4">No gatekeeper accounts created yet. Click "+ Create Gatekeeper" to add one.</td>
+                    <td colspan="6" class="text-center text-muted py-4">No gatekeeper accounts created yet. Click "+ Create Gatekeeper" to add one.</td>
                 </tr>
                 {% endfor %}
             </tbody>
@@ -111,7 +127,7 @@
 
 <!-- Create Gatekeeper Modal -->
 <div class="modal fade" id="addGatekeeperModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down">
         <div class="modal-content border-0 shadow">
             <div class="modal-header bg-light">
                 <h5 class="modal-title fw-bold"><i class="bi bi-shield-plus text-success me-2"></i>Create Gatekeeper Login</h5>
@@ -184,7 +200,7 @@
 
 <!-- Edit Gatekeeper & Password Reset Modal -->
 <div class="modal fade" id="editGatekeeperModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down">
         <div class="modal-content border-0 shadow">
             <div class="modal-header bg-light">
                 <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square text-primary me-2"></i>Edit Gatekeeper & Password</h5>
@@ -267,6 +283,7 @@
         $('#editGkUsername').val(btn.data('username'));
         $('#editGkGender').val(btn.data('gender') || 'Male');
         $('#editGkMobile').val(btn.data('mobile'));
+        $('#editGkEmail').val(btn.data('email'));
         $('#editGkGate').val(btn.data('gate'));
         $('#editGkShift').val(btn.data('shift'));
         $('#editGkNewPassword').val('');

@@ -1,23 +1,37 @@
 {% extends 'visitors/base.html' %}
 
-{% block title %}{% if request.user.is_superuser %}Admin Visitor Approval & Monitor{% else %}Gatekeeper Panel - Visitor Entry{% endif %}{% endblock %}
-{% block page_heading %}{% if request.user.is_superuser %}Visitor Approval & Gate Register{% else %}Visitor Gate Entry & Approval Status{% endif %}{% endblock %}
+{% block title %}
+    {% if request.user.is_superuser %}Admin Visitor Approval & Monitor
+    {% elif request.user.dept_head_profile %}Department Head ({{ request.user.dept_head_profile.department.name }}) - Visitor Approval
+    {% else %}Gatekeeper Panel - Visitor Entry & Pass Verify{% endif %}
+{% endblock %}
+
+{% block page_heading %}
+    {% if request.user.is_superuser %}Visitor Approval & Gate Register
+    {% elif request.user.dept_head_profile %}{{ request.user.dept_head_profile.department.name }} Dept — Visitor Approvals
+    {% else %}Visitor Gate Entry & Pass Verification{% endif %}
+{% endblock %}
 
 {% block content %}
-<!-- Admin Live Pending Request Notification Banner -->
-{% if request.user.is_superuser %}
+<!-- Admin / Department Head Live Pending Request Notification Banner -->
+{% if request.user.is_superuser or request.user.dept_head_profile %}
 <div id="adminPendingBanner" class="alert alert-warning border-start border-4 border-warning shadow-sm d-none mb-4">
     <div class="d-flex justify-content-between align-items-center">
         <div>
             <h6 class="fw-bold mb-1"><i class="bi bi-bell-fill text-danger me-2"></i>New Visitor Approval Request(s) Waiting!</h6>
-            <span class="small">Gatekeeper is waiting at Main Gate for your permission. Review or approve below.</span>
+            <span class="small">
+                {% if request.user.dept_head_profile %}
+                    Gatekeeper is waiting at Main Gate for <strong>{{ request.user.dept_head_profile.department.name }}</strong> department entry approval.
+                {% else %}
+                    Gatekeeper is waiting at Main Gate for your permission. Review or approve below.
+                {% endif %}
+            </span>
         </div>
         <span class="badge bg-danger fs-6" id="bannerPendingCount">0</span>
     </div>
 </div>
 {% endif %}
 
-<!-- Top Live Counters -->
 <!-- Top Live Counters -->
 <div class="row g-3 mb-4">
     <div class="col-sm-6 col-xl">
@@ -62,6 +76,22 @@
         </div>
     </div>
 
+    {% if can_see_valid_passes %}
+    <div class="col-sm-6 col-xl">
+        <div class="card card-box p-3 border-start border-4 border-dark h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <small class="text-muted fw-bold d-block">VALID PASSES</small>
+                    <h3 class="fw-bold mb-0 mt-1 text-dark">{{ valid_passes.count }}</h3>
+                </div>
+                <div class="bg-dark bg-opacity-10 text-dark rounded-3 p-2">
+                    <i class="bi bi-person-badge fs-5"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
     <div class="col-sm-6 col-xl d-none" id="overstayCardCol">
         <div class="card card-box p-3 border-start border-4 border-danger h-100">
             <div class="d-flex justify-content-between align-items-center">
@@ -91,98 +121,207 @@
     </div>
 </div>
 
-<!-- Minimal Filter & Action Toolbar -->
-<div class="card card-box p-3 mb-4">
-    <div class="row g-2 align-items-end">
-        <div class="col-md-3">
-            <label class="form-label small fw-semibold mb-1"><i class="bi bi-funnel me-1"></i>Filter Duration</label>
-            <select id="filterPreset" class="form-select form-select-sm">
-                <option value="all">All Records</option>
-                <option value="today">Today</option>
-                <option value="7days">Last 7 Days</option>
-                <option value="30days">Last 30 Days</option>
-                <option value="custom">Custom Date Range</option>
-            </select>
+<!-- Mode Switcher Tabs: 1. Guest Visitors | 2. Pass Holders (Only if permitted) -->
+{% if can_see_valid_passes %}
+<ul class="nav nav-pills mb-3 gap-2" id="gateModeTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active fw-semibold" id="guest-tab" data-bs-toggle="pill" data-bs-target="#guestTabPane" type="button" role="tab">
+            <i class="bi bi-people-fill me-1"></i> Guest Visitors (Approval Flow)
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link fw-semibold" id="pass-tab" data-bs-toggle="pill" data-bs-target="#passTabPane" type="button" role="tab">
+            <i class="bi bi-person-badge-fill me-1"></i> Valid Gate Passes (Direct Entry)
+            <span class="badge bg-light text-dark border ms-1">{{ valid_passes.count }}</span>
+        </button>
+    </li>
+</ul>
+{% endif %}
+
+<div class="tab-content" id="gateModeTabsContent">
+    <!-- ==================== TAB 1: GUEST VISITORS ==================== -->
+    <div class="tab-pane fade show active" id="guestTabPane" role="tabpanel">
+        <!-- Minimal Filter & Action Toolbar -->
+        <div class="card card-box p-3 mb-4">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1"><i class="bi bi-funnel me-1"></i>Filter Duration</label>
+                    <select id="filterPreset" class="form-select form-select-sm">
+                        <option value="all">All Records</option>
+                        <option value="today">Today</option>
+                        <option value="7days">Last 7 Days</option>
+                        <option value="30days">Last 30 Days</option>
+                        <option value="custom">Custom Date Range</option>
+                    </select>
+                </div>
+
+                <div class="col-md-2 custom-date-box d-none">
+                    <label class="form-label small fw-semibold mb-1">From Date</label>
+                    <input type="date" id="filterStartDate" class="form-control form-control-sm">
+                </div>
+
+                <div class="col-md-2 custom-date-box d-none">
+                    <label class="form-label small fw-semibold mb-1">To Date</label>
+                    <input type="date" id="filterEndDate" class="form-control form-control-sm">
+                </div>
+
+                <div class="col-md-2 custom-date-box d-none">
+                    <button type="button" id="applyCustomFilterBtn" class="btn btn-sm btn-primary w-100 fw-semibold">
+                        Apply Filter
+                    </button>
+                </div>
+
+                <div class="col-md-auto ms-auto d-flex flex-wrap align-items-center gap-2">
+                    <div class="dropdown">
+                        <button class="btn btn-sm btn-success dropdown-toggle fw-semibold" type="button" data-bs-toggle="dropdown">
+                            <i class="bi bi-download me-1"></i> Download Report
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                            <li><a class="dropdown-item download-format-btn" href="#" data-format="excel"><i class="bi bi-file-earmark-excel text-success me-2"></i> Excel (.xlsx)</a></li>
+                            <li><a class="dropdown-item download-format-btn" href="#" data-format="pdf"><i class="bi bi-file-earmark-pdf text-danger me-2"></i> PDF (.pdf)</a></li>
+                            <li><a class="dropdown-item download-format-btn" href="#" data-format="csv"><i class="bi bi-filetype-csv text-primary me-2"></i> CSV (.csv)</a></li>
+                        </ul>
+                    </div>
+
+                    {% if not request.user.is_superuser and not request.user.dept_head_profile %}
+                    <button type="button" class="btn btn-sm btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#newVisitorModal">
+                        <i class="bi bi-person-plus-fill me-1"></i> New Visitor Request
+                    </button>
+                    {% endif %}
+                </div>
+            </div>
         </div>
 
-        <div class="col-md-2 custom-date-box d-none">
-            <label class="form-label small fw-semibold mb-1">From Date</label>
-            <input type="date" id="filterStartDate" class="form-control form-control-sm">
-        </div>
-
-        <div class="col-md-2 custom-date-box d-none">
-            <label class="form-label small fw-semibold mb-1">To Date</label>
-            <input type="date" id="filterEndDate" class="form-control form-control-sm">
-        </div>
-
-        <div class="col-md-2 custom-date-box d-none">
-            <button type="button" id="applyCustomFilterBtn" class="btn btn-sm btn-primary w-100 fw-semibold">
-                Apply Filter
-            </button>
-        </div>
-
-        <div class="col-md-auto ms-auto d-flex flex-wrap align-items-center gap-2">
-            {% comment %} <span class="badge bg-light text-success border py-2"><i class="bi bi-arrow-repeat me-1"></i>Live Sync (3s)</span> {% endcomment %}
-
-            <div class="dropdown">
-                <button class="btn btn-sm btn-success dropdown-toggle fw-semibold" type="button" data-bs-toggle="dropdown">
-                    <i class="bi bi-download me-1"></i> Download Report
-                </button>
-                <ul class="dropdown-menu dropdown-menu-end shadow-sm">
-                    <li><a class="dropdown-item download-format-btn" href="#" data-format="excel"><i class="bi bi-file-earmark-excel text-success me-2"></i> Excel (.xlsx)</a></li>
-                    <li><a class="dropdown-item download-format-btn" href="#" data-format="pdf"><i class="bi bi-file-earmark-pdf text-danger me-2"></i> PDF (.pdf)</a></li>
-                    <li><a class="dropdown-item download-format-btn" href="#" data-format="csv"><i class="bi bi-filetype-csv text-primary me-2"></i> CSV (.csv)</a></li>
-                </ul>
+        <!-- Clean, Minimal Visitor Table -->
+        <div class="card card-box p-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h5 class="fw-bold mb-0">
+                    Visitor Gate Register
+                    {% if request.user.is_superuser %}
+                        <span class="badge bg-danger ms-2">Admin Mode</span>
+                    {% elif request.user.dept_head_profile %}
+                        <span class="badge bg-warning text-dark ms-2">{{ request.user.dept_head_profile.department.name }} HOD</span>
+                    {% endif %}
+                </h5>
+                <div class="d-flex flex-wrap gap-2">
+                    <select id="statusFilter" class="form-select form-select-sm" style="width: 185px;">
+                        <option value="ALL">All Statuses</option>
+                        <option value="PENDING">Pending Approval</option>
+                        <option value="APPROVED">Approved (Ready IN)</option>
+                        <option value="IN">Inside Campus (IN)</option>
+                        <option value="OVERSTAY">Overstay Alert (&gt;3 Hrs)</option>
+                        <option value="OUT">Checked Out</option>
+                        <option value="REJECTED">Rejected</option>
+                    </select>
+                    <input type="text" id="searchGuest" class="form-control form-control-sm" style="width: 230px;" placeholder="Search name, mobile, host...">
+                </div>
             </div>
 
-            {% if not request.user.is_superuser %}
-            <button type="button" class="btn btn-sm btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#newVisitorModal">
-                <i class="bi bi-person-plus-fill me-1"></i> New Visitor Request
-            </button>
-            {% endif %}
-        </div>
-    </div>
-</div>
-
-<!-- Clean, Minimal Visitor Table -->
-<div class="card card-box p-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <h5 class="fw-bold mb-0">
-            Visitor Gate Register
-            {% if request.user.is_superuser %}<span class="badge bg-danger ms-2">Admin Mode</span>{% endif %}
-        </h5>
-        <div class="d-flex flex-wrap gap-2">
-            <select id="statusFilter" class="form-select form-select-sm" style="width: 185px;">
-                <option value="ALL">All Statuses</option>
-                <option value="PENDING">Pending Approval</option>
-                <option value="APPROVED">Approved (Ready IN)</option>
-                <option value="IN">Inside Campus (IN)</option>
-                <option value="OVERSTAY">Overstay Alert (&gt;3 Hrs)</option>
-                <option value="OUT">Checked Out</option>
-                <option value="REJECTED">Rejected</option>
-            </select>
-            <input type="text" id="searchGuest" class="form-control form-control-sm" style="width: 230px;" placeholder="Search name, mobile, host...">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light small text-uppercase">
+                        <tr>
+                            <th>Visitor</th>
+                            <th>To Visit</th>
+                            <th>Status</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="guestTableBody">
+                        <tr><td colspan="4" class="text-center text-muted py-4">Loading...</td></tr>
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 
-    <div class="table-responsive">
-        <table class="table table-hover align-middle">
-            <thead class="table-light small text-uppercase">
-                <tr>
-                    <th>Visitor</th>
-                    <th>To Visit</th>
-                    <th>Status</th>
-                    <th class="text-end">Action</th>
-                </tr>
-            </thead>
-            <tbody id="guestTableBody">
-                <tr><td colspan="4" class="text-center text-muted py-4">Loading...</td></tr>
-            </tbody>
-        </table>
+    {% if can_see_valid_passes %}
+    <!-- ==================== TAB 2: PASS HOLDERS (VERIFY ONLY - DIRECT ENTRY) ==================== -->
+    <div class="tab-pane fade" id="passTabPane" role="tabpanel">
+        <div class="card card-box p-4">
+            <div class="d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center gap-2 mb-3">
+                <div>
+                    <h5 class="fw-bold mb-0"><i class="bi bi-person-badge text-success me-2"></i>Valid Gate Pass Directory (Direct Entry)</h5>
+                    <small class="text-muted">Verify pass ID, photo & validity date — allow direct gate entry without maintaining daily IN/OUT logs.</small>
+                </div>
+                <div class="d-flex gap-2">
+                    <input type="text" id="searchValidPassInput" class="form-control form-control-sm" style="width: 240px;" placeholder="Search Pass ID, name, mobile, agency...">
+                    {% if request.user.is_superuser or request.user.gatekeeperprofile.can_manage_passes %}
+                    <a href="{% url 'manage_passes' %}" class="btn btn-sm btn-outline-primary text-nowrap fw-semibold">
+                        <i class="bi bi-gear me-1"></i> Manage / Renew Passes
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle small mb-0" id="validPassTable">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Pass ID</th>
+                            <th>Pass Holder</th>
+                            <th>Category & Agency</th>
+                            <th>Department / Host</th>
+                            <th>Valid Period</th>
+                            <th class="text-end">Gate Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for vp in valid_passes %}
+                        <tr>
+                            <td>
+                                <span class="badge bg-dark">{{ vp.pass_number }}</span>
+                                {% if vp.renewal_count > 0 %}
+                                    <div class="mt-1"><span class="badge bg-info text-dark" style="font-size: 0.68rem;">Renewed ×{{ vp.renewal_count }}</span></div>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    {% if vp.photo %}
+                                        <img src="{{ vp.photo.url }}" alt="{{ vp.holder_name }}" class="rounded-circle object-fit-cover border" style="width: 40px; height: 40px;">
+                                    {% else %}
+                                        <div class="rounded-circle bg-primary bg-opacity-10 text-primary fw-bold d-flex align-items-center justify-content-center border border-primary-subtle" style="width: 40px; height: 40px;">
+                                            {{ vp.holder_name|slice:":1"|upper }}
+                                        </div>
+                                    {% endif %}
+                                    <div>
+                                        <div class="fw-bold text-dark">{{ vp.holder_name }}</div>
+                                        <small class="text-muted">{{ vp.mobile }}{% if vp.id_proof_number %} • ID: {{ vp.id_proof_number }}{% endif %}</small>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                <span class="badge bg-info text-dark">{{ vp.category }}</span>
+                                <div class="fw-semibold text-dark mt-1">{{ vp.organization|default:"Direct / Individual" }}</div>
+                            </td>
+                            <td>
+                                <div class="fw-semibold">{{ vp.assigned_department|default:"General" }}</div>
+                                <small class="text-muted">Reporting: {{ vp.reporting_to|default:"-" }}</small>
+                            </td>
+                            <td>
+                                <div class="fw-semibold">{{ vp.valid_from|date:"d M" }} → {{ vp.valid_until|date:"d M Y" }}</div>
+                                <small class="{% if vp.days_remaining <= 5 %}text-warning fw-bold{% else %}text-success{% endif %}">
+                                    {{ vp.days_remaining }} day{{ vp.days_remaining|pluralize }} left
+                                </small>
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <span class="badge bg-success px-2 py-1"><i class="bi bi-check-circle-fill me-1"></i>VALID • DIRECT ENTRY</span>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" class="text-center text-muted py-4">No active gate passes found for today.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
     </div>
+    {% endif %}
 </div>
 
-<!-- FULL DETAILS VIEW MODAL (For Both Admin & Gatekeeper) -->
+<!-- FULL DETAILS VIEW MODAL -->
 <div class="modal fade" id="visitorDetailModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
@@ -247,7 +386,7 @@
 
                 <div id="detailApprovalBox" class="alert alert-info py-2 px-3 mb-0 d-none">
                     <div class="fw-semibold" id="detailApprovedBy"></div>
-                    <div id="detailAdminRemark"></div>
+                    <div id="detailAdminRemark" class="mt-1"></div>
                 </div>
             </div>
             <div class="modal-footer bg-light justify-content-between">
@@ -258,7 +397,7 @@
     </div>
 </div>
 
-{% if not request.user.is_superuser %}
+{% if not request.user.is_superuser and not request.user.dept_head_profile %}
 <!-- Gatekeeper: New Visitor Request Modal -->
 <div class="modal fade" id="newVisitorModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
@@ -266,7 +405,7 @@
             <div class="modal-header bg-light">
                 <div>
                     <h5 class="modal-title fw-bold"><i class="bi bi-person-plus-fill text-primary me-2"></i>New Visitor Request</h5>
-                    <small class="text-muted">Submit visitor details to notify Admin for instant entry permission.</small>
+                    <small class="text-muted">Submit visitor details to notify Department Head & Admin for entry approval.</small>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
@@ -288,16 +427,16 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-semibold">Mobile Number *</label>
-                            <input type="text" 
-                            name="mobile" 
-                            class="form-control" 
-                            placeholder="10-digit mobile"
-                            maxlength="10"
-                            pattern="[0-9]{10}"
-                            inputmode="numeric"
-                            oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);"
-                            title="Please enter a valid 10-digit mobile number"
-                            required>
+                            <input type="text"
+                                   name="mobile"
+                                   class="form-control"
+                                   placeholder="10-digit mobile"
+                                   maxlength="10"
+                                   pattern="[0-9]{10}"
+                                   inputmode="numeric"
+                                   oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);"
+                                   title="Please enter a valid 10-digit mobile number"
+                                   required>
                         </div>
 
                         <div class="col-12">
@@ -374,8 +513,8 @@
 </div>
 {% endif %}
 
-{% if request.user.is_superuser %}
-<!-- Admin: Approve / Reject Visitor Modal -->
+{% if request.user.is_superuser or request.user.dept_head_profile %}
+<!-- Admin / Department Head: Approve / Reject Visitor Modal -->
 <div class="modal fade" id="adminDecisionModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
@@ -405,10 +544,8 @@
 {% block extra_js %}
 <script>
     let guestData = [];
-    let lastPendingCount = null;
-    let lastApprovedCount = null;
     const csrftoken = '{{ csrf_token }}';
-    const isAdmin = {{ request.user.is_superuser|yesno:"true,false" }};
+    const canApprove = {{ request.user.is_superuser|yesno:"true,false" }} || {% if request.user.dept_head_profile %}true{% else %}false{% endif %};
 
     function getFilterParams() {
         return $.param({
@@ -483,16 +620,16 @@
 
     function getPrimaryActionHtml(g) {
         if (g.status === 'PENDING') {
-            return isAdmin
+            return canApprove
                 ? `<button class="btn btn-sm btn-success open-decision-btn me-1" data-action="approve" data-id="${g.id}" data-name="${g.name}">Approve</button>
                    <button class="btn btn-sm btn-outline-danger open-decision-btn" data-action="reject" data-id="${g.id}" data-name="${g.name}">Reject</button>`
-                : `<span class="small text-muted fst-italic me-2">Awaiting Admin</span>`;
+                : `<span class="small text-muted fst-italic me-2">Awaiting Approval</span>`;
         } else if (g.status === 'APPROVED') {
-            return isAdmin
+            return canApprove
                 ? ``
                 : `<button class="btn btn-sm btn-primary fw-semibold guest-in-btn" data-id="${g.id}">Mark IN</button>`;
         } else if (g.status === 'IN') {
-            return isAdmin
+            return canApprove
                 ? ``
                 : `<button class="btn btn-sm btn-danger guest-out-btn" data-id="${g.id}">Mark OUT</button>`;
         }
@@ -553,7 +690,7 @@
         });
     }
 
-    // Open Clean Full-Details Modal
+    // Open Clean Full-Details Modal with Clear Admin / HOD Role Badge
     $(document).on('click', '.view-detail-btn', function () {
         const id = $(this).data('id');
         const g = guestData.find(item => item.id === id);
@@ -575,8 +712,25 @@
 
         if (g.approved_by !== '-' || g.admin_remark) {
             $('#detailApprovalBox').removeClass('d-none');
-            $('#detailApprovedBy').text(g.approved_by !== '-' ? `Decision By: ${g.approved_by}` : 'System Preset');
-            $('#detailAdminRemark').text(g.admin_remark ? `Remark: ${g.admin_remark}` : '');
+
+            let roleBadge = '<span class="badge bg-secondary ms-1">System Preset</span>';
+            if (g.approved_by_role === 'ADMIN') {
+                roleBadge = '<span class="badge bg-danger ms-1"><i class="bi bi-shield-fill-check me-1"></i>Super Admin</span>';
+            } else if (g.approved_by_role === 'HOD') {
+                roleBadge = '<span class="badge bg-warning text-dark ms-1"><i class="bi bi-award-fill me-1"></i>Department Head</span>';
+            }
+
+            if (g.approved_by !== '-') {
+                $('#detailApprovedBy').html(`Decision By: <strong>${g.approved_by}</strong> ${roleBadge}`);
+            } else {
+                $('#detailApprovedBy').html(`Decision By: ${roleBadge}`);
+            }
+
+            $('#detailAdminRemark').html(
+                g.admin_remark
+                    ? `<span class="text-muted">Remark:</span> <strong>${g.admin_remark}</strong>`
+                    : ''
+            );
         } else {
             $('#detailApprovalBox').addClass('d-none');
         }
@@ -601,7 +755,7 @@
                 $('#overstayCardCol').addClass('d-none');
             }
 
-            if (isAdmin) {
+            if (canApprove) {
                 if (res.stats.pending_count > 0) {
                     $('#adminPendingBanner').removeClass('d-none');
                     $('#bannerPendingCount').text(res.stats.pending_count);
@@ -610,11 +764,17 @@
                 }
             }
 
-            lastPendingCount = res.stats.pending_count;
-            lastApprovedCount = res.stats.approved_count;
             renderTables();
         });
     }
+
+    // Valid Pass Search Filter
+    $('#searchValidPassInput').on('keyup', function () {
+        const val = $(this).val().toLowerCase();
+        $('#validPassTable tbody tr').filter(function () {
+            $(this).toggle($(this).text().toLowerCase().indexOf(val) > -1);
+        });
+    });
 
     $(document).ready(function () {
         loadAllData();
@@ -629,7 +789,7 @@
             }
         }, 3000);
 
-        if (isAdmin) {
+        if (canApprove) {
             $(document).on('click', '.open-decision-btn', function () {
                 const detailModal = bootstrap.Modal.getInstance(document.getElementById('visitorDetailModal'));
                 if (detailModal) detailModal.hide();
@@ -665,17 +825,25 @@
                 const remark = $('#decisionRemarkInput').val();
                 const endpoint = action === 'approve' ? `/vms/guest/approve/${id}/` : `/vms/guest/reject/${id}/`;
 
-                $.post(endpoint, { remark: remark }, function () {
-                    const modalInstance = bootstrap.Modal.getInstance(document.getElementById('adminDecisionModal'));
-                    if (modalInstance) modalInstance.hide();
+                $.ajax({
+                    url: endpoint,
+                    type: 'POST',
+                    headers: { 'X-CSRFToken': csrftoken },
+                    data: { remark: remark, csrfmiddlewaretoken: csrftoken },
+                    success: function () {
+                        const modalInstance = bootstrap.Modal.getInstance(document.getElementById('adminDecisionModal'));
+                        if (modalInstance) modalInstance.hide();
 
-                    notify(
-                        action === 'approve' ? 'Visitor approved! Gatekeeper notified.' : 'Visitor request rejected.',
-                        action === 'approve' ? 'success' : 'danger'
-                    );
-                    loadAllData();
-                }).fail(function (xhr) {
-                    notify(xhr.responseJSON?.error || 'Action failed!', 'danger');
+                        notify(
+                            action === 'approve' ? 'Visitor approved! Gatekeeper notified.' : 'Visitor request rejected.',
+                            action === 'approve' ? 'success' : 'danger'
+                        );
+                        loadAllData();
+                    },
+                    error: function (xhr) {
+                        const errMsg = xhr.responseJSON?.error || `Error (${xhr.status}): Please refresh the page and try again.`;
+                        notify(errMsg, 'danger');
+                    }
                 });
             });
         } else {
@@ -690,7 +858,7 @@
                     if (res.auto_approved) {
                         notify('Auto-Approved preset! Click "Mark IN" to allow entry.', 'success');
                     } else {
-                        notify('Request sent to Admin! Waiting for approval...', 'warning');
+                        notify('Request sent to Department Head & Admin! Waiting for approval...', 'warning');
                     }
                     loadAllData();
                 }).fail(function (xhr) {

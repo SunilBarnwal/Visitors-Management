@@ -1,0 +1,462 @@
+{% extends 'visitors/base.html' %}
+
+{% block title %} HOD Dashboard - Visitor Approval{% endblock %}
+{% block page_heading %}{{ dept.name }} Department — HOD Dashboard{% endblock %}
+
+{% block content %}
+<!-- Live Pending Alert Banner -->
+<div id="hodPendingBanner" class="alert alert-warning border-start border-4 border-warning shadow-sm {% if pending_count == 0 %}d-none{% endif %} mb-4">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h6 class="fw-bold mb-1"><i class="bi bi-bell-fill text-danger me-2"></i>Visitor Waiting at Main Gate for {{ dept.name }} Dept!</h6>
+            <span class="small">Gatekeeper has requested your approval to meet an employee in your department.</span>
+        </div>
+        <span class="badge bg-danger fs-6" id="hodBannerCount">{{ pending_count }}</span>
+    </div>
+</div>
+
+<!-- Top KPI Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-box p-3 border-start border-4 border-warning h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <small class="text-muted fw-bold d-block">PENDING APPROVAL</small>
+                    <h3 class="fw-bold mb-0 mt-1 text-warning" id="hodPendingCount">{{ pending_count }}</h3>
+                </div>
+                <div class="bg-warning bg-opacity-10 text-warning rounded-3 p-2">
+                    <i class="bi bi-hourglass-split fs-5"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-box p-3 border-start border-4 border-info h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <small class="text-muted fw-bold d-block">APPROVED (READY IN)</small>
+                    <h3 class="fw-bold mb-0 mt-1 text-info" id="hodApprovedCount">{{ approved_count }}</h3>
+                </div>
+                <div class="bg-info bg-opacity-10 text-info rounded-3 p-2">
+                    <i class="bi bi-check2-circle fs-5"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-box p-3 border-start border-4 border-primary h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <small class="text-muted fw-bold d-block">CURRENTLY INSIDE</small>
+                    <h3 class="fw-bold mb-0 mt-1 text-primary" id="hodInsideCount">{{ inside_count }}</h3>
+                </div>
+                <div class="bg-primary bg-opacity-10 text-primary rounded-3 p-2">
+                    <i class="bi bi-person-walking fs-5"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-box p-3 border-start border-4 border-success h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <small class="text-muted fw-bold d-block">{{ dept.name|upper }} VISITORS TODAY</small>
+                    <h3 class="fw-bold mb-0 mt-1 text-success" id="hodTodayCount">{{ today_total }}</h3>
+                    <small class="text-muted d-block mt-1">Active Interns: <strong class="text-dark">{{ dept_interns_count }}</strong></small>
+                </div>
+                <div class="bg-success bg-opacity-10 text-success rounded-3 p-2">
+                    <i class="bi bi-calendar-check fs-5"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Left 8 Cols: Pending Visitor Approvals, Department Visitor Log & Active Interns -->
+    <div class="col-lg-8">
+        <!-- Pending Approvals Card -->
+        <div class="card card-box p-4 mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h5 class="fw-bold mb-0"><i class="bi bi-shield-check text-primary me-2"></i>Pending Visitor Approvals</h5>
+                    <small class="text-muted">Approve or reject visitors requesting to meet <strong>{{ dept.name }}</strong> staff</small>
+                </div>
+                <a href="{% url 'index' %}" class="btn btn-sm btn-outline-primary fw-semibold">
+                    <i class="bi bi-journal-text me-1"></i> Full Register & Export
+                </a>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle small mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Visitor</th>
+                            <th>Employee to Meet</th>
+                            <th>Purpose & Vehicle</th>
+                            <th>Time</th>
+                            <th class="text-end">Decision</th>
+                        </tr>
+                    </thead>
+                    <tbody id="hodPendingTbody">
+                        {% for g in pending_visitors %}
+                        <tr class="table-warning">
+                            <td>
+                                <div class="fw-bold text-dark">{{ g.name }}</div>
+                                <small class="text-muted">{{ g.mobile }}</small>
+                            </td>
+                            <td class="fw-semibold">{{ g.to_visit }}</td>
+                            <td>
+                                <div>{{ g.purpose }}</div>
+                                <small class="text-muted">{{ g.vehicle_number|default:"No Vehicle" }}</small>
+                            </td>
+                            <td>{{ g.requested_at|date:"h:i A" }}</td>
+                            <td class="text-end text-nowrap">
+                                <button type="button" class="btn btn-sm btn-success hod-decision-btn me-1"
+                                        data-action="approve" data-id="{{ g.id }}" data-name="{{ g.name }}">
+                                    <i class="bi bi-check-lg me-1"></i>Approve
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-danger hod-decision-btn"
+                                        data-action="reject" data-id="{{ g.id }}" data-name="{{ g.name }}">
+                                    <i class="bi bi-x-lg me-1"></i>Reject
+                                </button>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="5" class="text-center text-muted py-4">
+                                <i class="bi bi-check2-all text-success fs-4 d-block mb-1"></i>
+                                No pending visitor approvals for {{ dept.name }} right now.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Recent Department Visitors -->
+        <div class="card card-box p-4 mb-4">
+            <h6 class="fw-bold mb-3"><i class="bi bi-clock-history text-secondary me-2"></i>Recent {{ dept.name }} Department Visitors</h6>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle small mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Visitor</th>
+                            <th>To Visit</th>
+                            <th>Purpose</th>
+                            <th>Status</th>
+                            <th>Remark</th>
+                        </tr>
+                    </thead>
+                    <tbody id="hodRecentTbody">
+                        {% for r in recent_visitors %}
+                        <tr>
+                            <td>
+                                <div class="fw-bold text-dark">{{ r.name }}</div>
+                                <small class="text-muted">{{ r.mobile }}</small>
+                            </td>
+                            <td>{{ r.to_visit }}</td>
+                            <td>{{ r.purpose }}</td>
+                            <td>
+                                {% if r.status == 'PENDING' %}<span class="badge bg-warning text-dark">Pending</span>
+                                {% elif r.status == 'APPROVED' %}<span class="badge bg-info text-dark">Approved</span>
+                                {% elif r.status == 'IN' %}<span class="badge bg-primary">Inside</span>
+                                {% elif r.status == 'OUT' %}<span class="badge bg-secondary">Checked Out</span>
+                                {% else %}<span class="badge bg-danger">Rejected</span>{% endif %}
+                            </td>
+                            <td class="text-muted">{{ r.admin_remark|default:"-" }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5" class="text-center text-muted py-3">No visitor history yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Active Interns & Gate Pass Holders Under This Department -->
+        <div class="card card-box p-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h6 class="fw-bold mb-0">
+                        <i class="bi bi-person-vcard-fill text-info me-2"></i>Interns & Gate Pass Holders ({{ dept.name }})
+                    </h6>
+                    <small class="text-muted">Active internship / temporary pass holders assigned under your department</small>
+                </div>
+                <span class="badge bg-info-subtle text-dark border border-info-subtle">
+                    Interns: {{ dept_interns_count }} • Active Passes: {{ dept_passes.count }}
+                </span>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle small mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Pass ID</th>
+                            <th>Intern / Holder</th>
+                            <th>Category & Organization</th>
+                            <th>Reporting To</th>
+                            <th>Validity</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for p in dept_passes %}
+                        <tr>
+                            <td><span class="badge bg-dark">{{ p.pass_number }}</span></td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    {% if p.photo %}
+                                        <img src="{{ p.photo.url }}" alt="{{ p.holder_name }}" class="rounded-circle object-fit-cover border" style="width: 32px; height: 32px;">
+                                    {% else %}
+                                        <div class="rounded-circle bg-info bg-opacity-10 text-info fw-bold d-flex align-items-center justify-content-center border" style="width: 32px; height: 32px; font-size: 0.78rem;">
+                                            {{ p.holder_name|slice:":1"|upper }}
+                                        </div>
+                                    {% endif %}
+                                    <div>
+                                        <div class="fw-bold text-dark">{{ p.holder_name }}</div>
+                                        <small class="text-muted">{{ p.mobile }}</small>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                {% if p.category == 'Internship' %}
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Internship</span>
+                                {% else %}
+                                    <span class="badge bg-secondary-subtle text-dark border">{{ p.category }}</span>
+                                {% endif %}
+                                {% if p.organization %}
+                                    <small class="text-muted d-block">{{ p.organization }}</small>
+                                {% endif %}
+                            </td>
+                            <td class="fw-semibold text-dark">{{ p.reporting_to|default:"-" }}</td>
+                            <td>
+                                <div class="fw-semibold text-success">Till {{ p.valid_until|date:"d M Y" }}</div>
+                                <small class="text-muted">{{ p.days_remaining }} day{{ p.days_remaining|pluralize }} left</small>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="5" class="text-center text-muted py-3">
+                                No active interns or gate pass holders assigned under {{ dept.name }} right now.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right 4 Cols: Department Team Availability -->
+    <div class="col-lg-4">
+        <div class="card card-box p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold mb-0"><i class="bi bi-people-fill text-primary me-2"></i>{{ dept.name }} Staff ({{ dept_employees.count }})</h6>
+                <span class="badge bg-primary-subtle text-primary border border-primary-subtle">HOD: {{ hod_profile.employee.name }}</span>
+            </div>
+
+            <div class="d-flex flex-column gap-2">
+                {% for emp in dept_employees %}
+                <div class="d-flex justify-content-between align-items-center p-2 border rounded bg-light-subtle">
+                    <div class="d-flex align-items-center gap-2">
+                        {% if emp.photo %}
+                            <img src="{{ emp.photo.url }}" alt="{{ emp.name }}" class="rounded-circle object-fit-cover border" style="width: 34px; height: 34px;">
+                        {% else %}
+                            <div class="rounded-circle bg-primary bg-opacity-10 text-primary fw-bold d-flex align-items-center justify-content-center" style="width: 34px; height: 34px; font-size: 0.8rem;">
+                                {{ emp.name|slice:":1"|upper }}
+                            </div>
+                        {% endif %}
+                        <div>
+                            <div class="fw-semibold text-dark small lh-1">{{ emp.name }}</div>
+                            <small class="text-muted" style="font-size: 11px;">{{ emp.designation|default:emp.emp_id }}</small>
+                        </div>
+                    </div>
+                    {% if emp.is_active %}
+                        <span class="badge bg-success-subtle text-success border border-success-subtle">Present</span>
+                    {% else %}
+                        <span class="badge bg-secondary-subtle text-secondary border">Absent</span>
+                    {% endif %}
+                </div>
+                {% empty %}
+                <p class="text-muted small text-center py-3 mb-0">No employees assigned to {{ dept.name }} yet.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Approve / Reject Decision Modal -->
+<div class="modal fade" id="hodDecisionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-light">
+                <h5 class="modal-title fw-bold" id="hodModalTitle">Approve Visitor</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="hodDecisionForm">
+                <div class="modal-body">
+                    <input type="hidden" id="hodVisitorId">
+                    <input type="hidden" id="hodActionType">
+                    <p class="small mb-2" id="hodVisitorLabel"></p>
+                    <label class="form-label small fw-semibold" id="hodRemarkLabel">Instruction / Remark for Gatekeeper</label>
+                    <input type="text" id="hodRemarkInput" class="form-control" placeholder="e.g. Send to Cabin 3 / Meeting Room">
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm fw-semibold" id="hodSubmitBtn">Confirm</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const csrftoken = '{{ csrf_token }}';
+
+    $(document).on('click', '.hod-decision-btn', function () {
+        const action = $(this).data('action');
+        const id = $(this).data('id');
+        const name = $(this).data('name');
+
+        $('#hodVisitorId').val(id);
+        $('#hodActionType').val(action);
+
+        if (action === 'approve') {
+            $('#hodModalTitle').html('<i class="bi bi-check-circle-fill text-success me-2"></i>Approve Visitor Entry');
+            $('#hodVisitorLabel').html(`Allow entry for <strong>${name}</strong> to meet {{ dept.name }} staff?`);
+            $('#hodRemarkLabel').text('Instruction / Note for Gatekeeper (Optional)');
+            $('#hodRemarkInput').val('').attr('placeholder', 'e.g. Send to 2nd Floor');
+            $('#hodSubmitBtn').removeClass('btn-danger').addClass('btn-success').text('Approve Entry');
+        } else {
+            $('#hodModalTitle').html('<i class="bi bi-x-circle-fill text-danger me-2"></i>Reject Visitor Entry');
+            $('#hodVisitorLabel').html(`Deny entry for <strong>${name}</strong>?`);
+            $('#hodRemarkLabel').text('Reason for Rejection');
+            $('#hodRemarkInput').val('Entry Denied by Department Head').attr('placeholder', 'Enter rejection reason');
+            $('#hodSubmitBtn').removeClass('btn-success').addClass('btn-danger').text('Reject Entry');
+        }
+
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('hodDecisionModal')).show();
+    });
+
+    $('#hodDecisionForm').on('submit', function (e) {
+        e.preventDefault();
+        const id = $('#hodVisitorId').val();
+        const action = $('#hodActionType').val();
+        const remark = $('#hodRemarkInput').val();
+        const endpoint = action === 'approve' ? `/vms/guest/approve/${id}/` : `/vms/guest/reject/${id}/`;
+
+        $.ajax({
+            url: endpoint,
+            type: 'POST',
+            headers: { 'X-CSRFToken': csrftoken },
+            data: { remark: remark, csrfmiddlewaretoken: csrftoken },
+            success: function () {
+                const modalEl = document.getElementById('hodDecisionModal');
+                const modalInst = bootstrap.Modal.getInstance(modalEl);
+                if (modalInst) modalInst.hide();
+
+                notify(
+                    action === 'approve' ? 'Visitor approved! Gatekeeper notified.' : 'Visitor request rejected.',
+                    action === 'approve' ? 'success' : 'danger'
+                );
+                syncHodDashboard();
+            },
+            error: function (xhr) {
+                const errMsg = xhr.responseJSON?.error || `Error (${xhr.status}): Please refresh the page and try again.`;
+                notify(errMsg, 'danger');
+            }
+        });
+    });
+
+    function syncHodDashboard() {
+        $.get('/vms/overview-sync/', function (res) {
+            $('#hodPendingCount').text(res.pending_count);
+            $('#hodApprovedCount').text(res.approved_count);
+            $('#hodInsideCount').text(res.guests_in);
+            $('#hodTodayCount').text(res.today_guests);
+
+            if (res.pending_count > 0) {
+                $('#hodPendingBanner').removeClass('d-none');
+                $('#hodBannerCount').text(res.pending_count);
+            } else {
+                $('#hodPendingBanner').addClass('d-none');
+            }
+
+            const pBody = $('#hodPendingTbody').empty();
+            if (!res.pending_visitors || res.pending_visitors.length === 0) {
+                pBody.append(`
+                    <tr>
+                        <td colspan="5" class="text-center text-muted py-4">
+                            <i class="bi bi-check2-all text-success fs-4 d-block mb-1"></i>
+                            No pending visitor approvals for {{ dept.name }} right now.
+                        </td>
+                    </tr>
+                `);
+            } else {
+                res.pending_visitors.forEach(g => {
+                    pBody.append(`
+                        <tr class="table-warning">
+                            <td>
+                                <div class="fw-bold text-dark">${g.name}</div>
+                                <small class="text-muted">${g.mobile}</small>
+                            </td>
+                            <td class="fw-semibold">${g.to_visit}</td>
+                            <td>
+                                <div>${g.purpose}</div>
+                                <small class="text-muted">${g.vehicle}</small>
+                            </td>
+                            <td>${g.requested_at}</td>
+                            <td class="text-end text-nowrap">
+                                <button type="button" class="btn btn-sm btn-success hod-decision-btn me-1" data-action="approve" data-id="${g.id}" data-name="${g.name}">
+                                    <i class="bi bi-check-lg me-1"></i>Approve
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-danger hod-decision-btn" data-action="reject" data-id="${g.id}" data-name="${g.name}">
+                                    <i class="bi bi-x-lg me-1"></i>Reject
+                                </button>
+                            </td>
+                        </tr>
+                    `);
+                });
+            }
+
+            const rBody = $('#hodRecentTbody').empty();
+            if (!res.recent_guests || res.recent_guests.length === 0) {
+                rBody.append('<tr><td colspan="5" class="text-center text-muted py-3">No visitor history yet.</td></tr>');
+            } else {
+                res.recent_guests.forEach(r => {
+                    let stBadge = '<span class="badge bg-danger">Rejected</span>';
+                    if (r.status === 'PENDING') stBadge = '<span class="badge bg-warning text-dark">Pending</span>';
+                    else if (r.status === 'APPROVED') stBadge = '<span class="badge bg-info text-dark">Approved</span>';
+                    else if (r.status === 'IN') stBadge = '<span class="badge bg-primary">Inside</span>';
+                    else if (r.status === 'OUT') stBadge = '<span class="badge bg-secondary">Checked Out</span>';
+
+                    rBody.append(`
+                        <tr>
+                            <td>
+                                <div class="fw-bold text-dark">${r.name}</div>
+                                <small class="text-muted">${r.mobile}</small>
+                            </td>
+                            <td>${r.to_visit}</td>
+                            <td>${r.purpose}</td>
+                            <td>${stBadge}</td>
+                            <td class="text-muted">${r.admin_remark || '-'}</td>
+                        </tr>
+                    `);
+                });
+            }
+        });
+    }
+
+    setInterval(function () {
+        if ($('.modal.show').length === 0) {
+            syncHodDashboard();
+        }
+    }, 3000);
+</script>
+{% endblock %}
