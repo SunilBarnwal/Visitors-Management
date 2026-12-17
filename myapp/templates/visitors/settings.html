@@ -22,6 +22,10 @@
                         <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-1 rounded-pill fw-semibold">
                             <i class="bi bi-shield-fill-check me-1"></i> Admin
                         </span>
+                    {% elif hod_profile %}
+                        <span class="badge bg-warning-subtle text-dark border border-warning-subtle px-3 py-1 rounded-pill fw-semibold">
+                            <i class="bi bi-award-fill text-warning me-1"></i> HOD
+                        </span>
                     {% else %}
                         <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-1 rounded-pill fw-semibold">
                             <i class="bi bi-person-badge-fill me-1"></i> Gatekeeper
@@ -46,6 +50,23 @@
                     <div class="info-pill-row">
                         <span class="text-muted"><i class="bi bi-shield-lock me-2 text-primary"></i>Privilege</span>
                         <span class="fw-semibold text-dark">Full System Access</span>
+                    </div>
+                    {% elif hod_profile %}
+                    <div class="info-pill-row">
+                        <span class="text-muted"><i class="bi bi-diagram-3 me-2 text-primary"></i>Department</span>
+                        <span class="fw-semibold text-dark">{{ hod_profile.department.name }}</span>
+                    </div>
+                    <div class="info-pill-row">
+                        <span class="text-muted"><i class="bi bi-hash me-2 text-primary"></i>Emp ID</span>
+                        <span class="fw-semibold text-dark">{{ hod_profile.employee.emp_id }}</span>
+                    </div>
+                    <div class="info-pill-row">
+                        <span class="text-muted"><i class="bi bi-telephone me-2 text-primary"></i>Mobile</span>
+                        <span class="fw-semibold text-dark">{{ hod_profile.employee.mobile|default:"-" }}</span>
+                    </div>
+                    <div class="info-pill-row">
+                        <span class="text-muted"><i class="bi bi-envelope me-2 text-primary"></i>Email</span>
+                        <span class="fw-semibold text-dark text-truncate" style="max-width: 175px;">{{ hod_profile.employee.email|default:"-" }}</span>
                     </div>
                     {% else %}
                     <div class="info-pill-row">
@@ -72,13 +93,14 @@
                     </div>
                 </div>
 
-                {% if not request.user.is_superuser %}
+                {% if gk_profile %}
                 <div class="mt-3 pt-3 border-top">
                     <small class="text-muted fw-bold d-block mb-2" style="font-size: 11px; letter-spacing: 0.04em;">GRANTED MENU ACCESS</small>
                     <div class="d-flex flex-wrap gap-1">
                         <span class="badge {% if gk_profile.can_view_dashboard %}bg-success-subtle text-success border border-success-subtle{% else %}bg-light text-muted border text-decoration-line-through{% endif %}">Dashboard</span>
                         <span class="badge bg-success-subtle text-success border border-success-subtle">Gate Register</span>
-                        {% if gk_profile.can_manage_passes %}<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Gate Passes</span>{% endif %}
+                        <span class="badge {% if gk_profile.can_view_passes %}bg-success-subtle text-success border border-success-subtle{% else %}bg-light text-muted border text-decoration-line-through{% endif %}">View Active Passes</span>
+                        {% if gk_profile.can_manage_passes %}<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Issue/Renew Passes</span>{% endif %}
                         {% if gk_profile.can_manage_departments %}<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Department</span>{% endif %}
                         {% if gk_profile.can_manage_designations %}<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Designation</span>{% endif %}
                         {% if gk_profile.can_manage_employees %}<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Employees</span>{% endif %}
@@ -153,6 +175,34 @@
                                 <div class="input-group">
                                     <span class="input-group-text bg-light"><i class="bi bi-envelope text-muted"></i></span>
                                     <input type="email" name="email" class="form-control" value="{{ request.user.email|default:'' }}" placeholder="admin@gmail.com">
+                                </div>
+                            </div>
+                            {% elif hod_profile %}
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Gender *</label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light"><i class="bi bi-gender-ambiguous text-muted"></i></span>
+                                    <select name="gender" class="form-select" required>
+                                        <option value="Male" {% if hod_profile.employee.gender == 'Male' %}selected{% endif %}>Male</option>
+                                        <option value="Female" {% if hod_profile.employee.gender == 'Female' %}selected{% endif %}>Female</option>
+                                        <option value="Other" {% if hod_profile.employee.gender == 'Other' %}selected{% endif %}>Other</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Mobile Number *</label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light"><i class="bi bi-phone text-muted"></i></span>
+                                    <input type="text" name="mobile" class="form-control" value="{{ hod_profile.employee.mobile|default:'' }}" required>
+                                </div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold text-muted">Assigned Department (Admin Managed)</label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light"><i class="bi bi-diagram-3 text-muted"></i></span>
+                                    <input type="text" class="form-control bg-light text-muted" value="{{ hod_profile.department.name }} (HOD)" disabled>
                                 </div>
                             </div>
                             {% else %}
@@ -258,8 +308,8 @@
                 <div class="tab-pane fade" id="pane-permissions" role="tabpanel">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                         <div>
-                            <h6 class="fw-bold text-dark mb-0">Gatekeeper Menu Access Control</h6>
-                            <small class="text-muted">Click any gatekeeper row to grant or revoke Dashboard, Gate Passes & Master sub-menus</small>
+                            <h6 class="fw-bold text-dark mb-0">Gatekeeper Menu & Pass Access Control</h6>
+                            <small class="text-muted">Click any gatekeeper row to control Dashboard, Gate Pass visibility/management & Master sub-menus</small>
                         </div>
                         <div class="input-group input-group-sm" style="width: 230px;">
                             <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
@@ -325,14 +375,18 @@
                                     <!-- Column 1: General & Pass Menus -->
                                     <div class="col-md-6">
                                         <div class="perm-group-box">
-                                            <div class="perm-group-title"><i class="bi bi-grid-1x2 text-primary me-1"></i>General & Pass Menus</div>
+                                            <div class="perm-group-title"><i class="bi bi-grid-1x2 text-primary me-1"></i>General & Pass Permissions</div>
                                             <div class="form-check form-switch mb-2">
                                                 <input class="form-check-input perm-default" type="checkbox" name="can_view_dashboard" id="pDash{{ gk.id }}" {% if gk.can_view_dashboard %}checked{% endif %}>
                                                 <label class="form-check-label fw-semibold text-dark" for="pDash{{ gk.id }}">Dashboard</label>
                                             </div>
+                                            <div class="form-check form-switch mb-2">
+                                                <input class="form-check-input perm-default" type="checkbox" name="can_view_passes" id="pViewPass{{ gk.id }}" {% if gk.can_view_passes %}checked{% endif %}>
+                                                <label class="form-check-label fw-semibold text-dark" for="pViewPass{{ gk.id }}">View Active Gate Passes (Gate Register)</label>
+                                            </div>
                                             <div class="form-check form-switch mb-0">
                                                 <input class="form-check-input" type="checkbox" name="can_manage_passes" id="pPass{{ gk.id }}" {% if gk.can_manage_passes %}checked{% endif %}>
-                                                <label class="form-check-label fw-semibold text-dark" for="pPass{{ gk.id }}">Gate Passes (Issue & Renew)</label>
+                                                <label class="form-check-label fw-semibold text-dark" for="pPass{{ gk.id }}">Gate Passes (Issue, Renew & Delete)</label>
                                             </div>
                                         </div>
                                     </div>

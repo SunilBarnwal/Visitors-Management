@@ -301,7 +301,11 @@ def hod_dashboard(request):
     inside_count = dept_visitors.filter(status='IN').count()
     today_total = dept_visitors.filter(requested_at__date=today).count()
 
-    dept_employees = Employee.objects.filter(department__iexact=dept.name).order_by('-is_active', 'name')
+    dept_employees = Employee.objects.filter(
+        department__iexact=dept.name
+    ).exclude(
+        id=hod_profile.employee_id
+    ).order_by('-is_active', 'name')
     recent_visitors = dept_visitors[:15]
 
     return render(request, 'visitors/hoddashboard.html', {

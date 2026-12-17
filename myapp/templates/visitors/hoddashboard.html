@@ -1,6 +1,6 @@
 {% extends 'visitors/base.html' %}
 
-{% block title %} HOD Dashboard - Visitor Approval{% endblock %}
+{% block title %}{{ dept.name }} HOD Dashboard - Visitor Approval{% endblock %}
 {% block page_heading %}{{ dept.name }} Department — HOD Dashboard{% endblock %}
 
 {% block content %}
@@ -76,7 +76,7 @@
 </div>
 
 <div class="row g-4">
-    <!-- Left 8 Cols: Pending Visitor Approvals, Department Visitor Log & Active Interns -->
+    <!-- Left 8 Cols: Pending Visitor Approvals, Recent Log & Active Interns -->
     <div class="col-lg-8">
         <!-- Pending Approvals Card -->
         <div class="card card-box p-4 mb-4">
@@ -251,15 +251,17 @@
         </div>
     </div>
 
-    <!-- Right 4 Cols: Department Team Availability -->
+    <!-- Right 4 Cols: Team Members Under HOD (Excludes Self) -->
     <div class="col-lg-4">
         <div class="card card-box p-4">
             <div class="d-flex justify-content-between align-items-center mb-3">
-                <h6 class="fw-bold mb-0"><i class="bi bi-people-fill text-primary me-2"></i>{{ dept.name }} Staff ({{ dept_employees.count }})</h6>
-                <span class="badge bg-primary-subtle text-primary border border-primary-subtle">HOD: {{ hod_profile.employee.name }}</span>
+                <h6 class="fw-bold mb-0">
+                    <i class="bi bi-people-fill text-primary me-2"></i>Team Members ({{ dept_employees.count }})
+                </h6>
+                <span class="badge bg-primary-subtle text-primary border border-primary-subtle">You: HOD</span>
             </div>
 
-            <div class="d-flex flex-column gap-2">
+            <div class="d-flex flex-column gap-2" style="max-height: 460px; overflow-y: auto;">
                 {% for emp in dept_employees %}
                 <div class="d-flex justify-content-between align-items-center p-2 border rounded bg-light-subtle">
                     <div class="d-flex align-items-center gap-2">
@@ -282,7 +284,7 @@
                     {% endif %}
                 </div>
                 {% empty %}
-                <p class="text-muted small text-center py-3 mb-0">No employees assigned to {{ dept.name }} yet.</p>
+                <p class="text-muted small text-center py-3 mb-0">No other staff assigned under {{ dept.name }} yet.</p>
                 {% endfor %}
             </div>
         </div>
