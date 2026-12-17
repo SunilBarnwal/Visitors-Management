@@ -76,6 +76,7 @@ def can_access_passes(user):
     gk = getattr(user, 'gatekeeperprofile', None)
     return bool(gk and gk.can_manage_passes)
 
+
 def get_home_url(user):
     if user.is_superuser:
         return 'dashboard_overview'
@@ -301,6 +302,16 @@ def hod_dashboard(request):
     inside_count = dept_visitors.filter(status='IN').count()
     today_total = dept_visitors.filter(requested_at__date=today).count()
 
+    # Active Gate Passes / Interns assigned under this HOD's department
+    dept_passes = GatePass.objects.filter(
+        is_active=True,
+        valid_from__lte=today,
+        valid_until__gte=today,
+        assigned_department__iexact=dept.name
+    ).order_by('valid_until', 'holder_name')
+    dept_interns_count = dept_passes.filter(category__iexact='Internship').count()
+
+    # Exclude HOD themselves from Team Staff list
     dept_employees = Employee.objects.filter(
         department__iexact=dept.name
     ).exclude(
@@ -316,6 +327,8 @@ def hod_dashboard(request):
         'approved_count': approved_count,
         'inside_count': inside_count,
         'today_total': today_total,
+        'dept_passes': dept_passes,
+        'dept_interns_count': dept_interns_count,
         'dept_employees': dept_employees,
         'recent_visitors': recent_visitors,
     })
@@ -347,10 +360,18 @@ def index(request):
     gk_profile = getattr(request.user, 'gatekeeperprofile', None)
     hod_profile = getattr(request.user, 'dept_head_profile', None)
 
-    # Valid Gate Passes for Direct Verification Only (No Daily Log Maintenance)
-    valid_passes = GatePass.objects.filter(
-        is_active=True, valid_from__lte=today, valid_until__gte=today
-    ).order_by('holder_name')
+    can_see_valid_passes = (
+        request.user.is_superuser
+        or bool(hod_profile)
+        or bool(gk_profile and (gk_profile.can_view_passes or gk_profile.can_manage_passes))
+    )
+
+    valid_passes = (
+        GatePass.objects.filter(
+            is_active=True, valid_from__lte=today, valid_until__gte=today
+        ).order_by('holder_name')
+        if can_see_valid_passes else GatePass.objects.none()
+    )
 
     return render(request, 'visitors/index.html', {
         'employees': employees,
@@ -359,6 +380,7 @@ def index(request):
         'gk_profile': gk_profile,
         'hod_profile': hod_profile,
         'valid_passes': valid_passes,
+        'can_see_valid_passes': can_see_valid_passes,
     })
 
 
@@ -679,7 +701,6 @@ def assign_department_head(dept, head_emp_id, hod_username, hod_password):
 
     head_emp = get_object_or_404(Employee, pk=head_emp_id)
 
-    # Strict same-department check
     if head_emp.department.strip().lower() != dept.name.strip().lower():
         return f'{head_emp.name} belongs to "{head_emp.department}" department, not "{dept.name}"!'
 
@@ -909,20 +930,26 @@ def delete_gatekeeper(request, pk):
     return redirect('manage_employees')
 
 
-# --- 6. TEMPORARY / LONG-TERM GATE PASS SYSTEM (30 Days / Custom + Renewal) ---
+# --- 6. TEMPORARY / LONG-TERM GATE PASS SYSTEM (CT/0001/26 + Renewal + Edit) ---
 def generate_pass_number():
-    year = timezone.localdate().year
-    prefix = f"PASS-{year}-"
-    last_pass = GatePass.objects.filter(pass_number__startswith=prefix).order_by('-id').first()
-    next_num = 1
-    if last_pass:
-        try:
-            next_num = int(last_pass.pass_number.split('-')[-1]) + 1
-        except (ValueError, IndexError):
-            next_num = GatePass.objects.count() + 1
-    while GatePass.objects.filter(pass_number=f"{prefix}{next_num:03d}").exists():
-        next_num += 1
-    return f"{prefix}{next_num:03d}"
+    today = timezone.localdate()
+    year_suffix = today.strftime('%y')  # e.g. '26' for 2026
+    prefix = "CT"
+    year_passes = GatePass.objects.filter(pass_number__endswith=f"/{year_suffix}").order_by('-id')
+
+    max_serial = 0
+    for existing in year_passes:
+        parts = existing.pass_number.split('/')
+        if len(parts) == 3 and parts[1].isdigit():
+            max_serial = max(max_serial, int(parts[1]))
+
+    next_serial = max_serial + 1
+    pass_number = f"{prefix}/{next_serial:04d}/{year_suffix}"
+    while GatePass.objects.filter(pass_number=pass_number).exists():
+        next_serial += 1
+        pass_number = f"{prefix}/{next_serial:04d}/{year_suffix}"
+
+    return pass_number
 
 
 @login_required
@@ -963,12 +990,7 @@ def manage_passes(request):
         elif id_proof_number and GatePass.objects.filter(id_proof_number__iexact=id_proof_number).exists():
             messages.error(request, f'ID Proof / Badge Number "{id_proof_number}" is already registered!')
         else:
-            last_pass = GatePass.objects.order_by('-id').first()
-            next_num = (last_pass.id + 1) if last_pass else 1
-            pass_number = f"PASS-{1000 + next_num}"
-            while GatePass.objects.filter(pass_number=pass_number).exists():
-                next_num += 1
-                pass_number = f"PASS-{1000 + next_num}"
+            pass_number = generate_pass_number()
 
             GatePass.objects.create(
                 pass_number=pass_number,
@@ -1004,10 +1026,15 @@ def manage_passes(request):
         'is_hod_view': hod_mode,
     })
 
+
 @login_required
 @user_passes_test(can_access_passes, login_url='index')
 @require_POST
 def renew_gate_pass(request, pk):
+    if is_dept_head(request.user):
+        messages.error(request, 'Department Heads have view-only access to passes.')
+        return redirect('manage_passes')
+
     gp = get_object_or_404(GatePass, pk=pk)
     new_until_str = request.POST.get('new_valid_until', '').strip()
     today = timezone.localdate()
@@ -1036,8 +1063,53 @@ def renew_gate_pass(request, pk):
 
 @login_required
 @user_passes_test(can_access_passes, login_url='index')
+def edit_gate_pass(request, pass_id):
+    if is_dept_head(request.user):
+        messages.error(request, 'Department Heads have view-only access to passes.')
+        return redirect('manage_passes')
+
+    gp = get_object_or_404(GatePass, pk=pass_id)
+
+    if request.method == 'POST':
+        holder_name = request.POST.get('holder_name', '').strip()
+        gender = request.POST.get('gender', gp.gender).strip() or gp.gender
+        mobile = request.POST.get('mobile', '').strip()
+        id_proof_number = request.POST.get('id_proof_number', '').strip() or None
+        category = request.POST.get('category', gp.category).strip()
+        organization = request.POST.get('organization', '').strip()
+        assigned_department = request.POST.get('assigned_department', 'General').strip() or 'General'
+        reporting_to = request.POST.get('reporting_to', '').strip()
+        photo = request.FILES.get('photo')
+
+        if GatePass.objects.filter(mobile=mobile).exclude(pk=gp.pk).exists():
+            messages.error(request, f'Mobile number {mobile} is already registered on another Gate Pass!')
+        elif id_proof_number and GatePass.objects.filter(id_proof_number__iexact=id_proof_number).exclude(pk=gp.pk).exists():
+            messages.error(request, f'ID Proof / Badge Number "{id_proof_number}" is already used by another pass!')
+        else:
+            gp.holder_name = holder_name
+            gp.gender = gender
+            gp.mobile = mobile
+            gp.id_proof_number = id_proof_number
+            gp.category = category
+            gp.organization = organization
+            gp.assigned_department = assigned_department
+            gp.reporting_to = reporting_to
+            if photo:
+                gp.photo = photo
+            gp.save()
+            messages.success(request, f'Gate Pass {gp.pass_number} ({gp.holder_name}) updated successfully!')
+
+    return redirect('manage_passes')
+
+
+@login_required
+@user_passes_test(can_access_passes, login_url='index')
 @require_POST
 def toggle_pass_status(request, pk):
+    if is_dept_head(request.user):
+        messages.error(request, 'Department Heads have view-only access to passes.')
+        return redirect('manage_passes')
+
     gp = get_object_or_404(GatePass, pk=pk)
     gp.is_active = not gp.is_active
     gp.save()
@@ -1050,6 +1122,10 @@ def toggle_pass_status(request, pk):
 @user_passes_test(can_access_passes, login_url='index')
 @require_POST
 def delete_gate_pass(request, pk):
+    if is_dept_head(request.user):
+        messages.error(request, 'Department Heads have view-only access to passes.')
+        return redirect('manage_passes')
+
     gp = get_object_or_404(GatePass, pk=pk)
     pass_no = gp.pass_number
     gp.delete()
@@ -1066,7 +1142,13 @@ def export_passes(request):
     headers = ['Pass ID', 'Holder Name', 'Gender', 'Mobile', 'Category', 'Organization', 'Department', 'Valid From', 'Valid Until', 'Renewals', 'Status']
     rows = []
 
-    for p in GatePass.objects.all():
+    if is_dept_head(request.user):
+        dept_name = request.user.dept_head_profile.department.name.strip()
+        passes_qs = GatePass.objects.filter(assigned_department__iexact=dept_name)
+    else:
+        passes_qs = GatePass.objects.all()
+
+    for p in passes_qs:
         if not p.is_active:
             st = 'Blocked'
         elif p.is_expired:
@@ -1273,7 +1355,6 @@ def add_guest(request):
     custom_to_visit = request.POST.get('custom_to_visit', '').strip()
     final_to_visit = custom_to_visit if to_visit_select == 'OTHER' else to_visit_select
 
-    # Auto-extract Department name from "Employee Name (Department)"
     target_dept = ''
     if to_visit_select != 'OTHER' and '(' in to_visit_select and to_visit_select.endswith(')'):
         target_dept = to_visit_select.rsplit('(', 1)[-1].rstrip(')').strip()
@@ -1309,16 +1390,17 @@ def add_guest(request):
     )
     return JsonResponse({'success': True, 'auto_approved': initial_status == 'APPROVED'})
 
+
 def hod_can_manage_guest(user, guest):
     hod_dept = user.dept_head_profile.department.name.strip()
     if guest.target_department and guest.target_department.strip().lower() == hod_dept.lower():
         return True
     if guest.to_visit and guest.to_visit.strip().lower().endswith(f"({hod_dept.lower()})"):
         return True
-    # Fallback: check if any employee of HOD's department is named in to_visit
     dept_emp_names = Employee.objects.filter(department__iexact=hod_dept).values_list('name', flat=True)
     to_visit_lower = (guest.to_visit or '').lower()
     return any(emp_name.lower() in to_visit_lower for emp_name in dept_emp_names if emp_name)
+
 
 @login_required
 @require_POST
@@ -1536,6 +1618,7 @@ def build_multi_format_response(file_format, base_filename, sheet_title, doc_tit
     writer.writerow(headers)
     writer.writerows(rows)
     return response
+
 
 # --- 8. MASTER DATA EXPORT (Admin & Permitted Gatekeepers) ---
 @login_required
@@ -1766,6 +1849,7 @@ def account_settings(request):
             gk_id = request.POST.get('gk_id')
             target_gk = get_object_or_404(GatekeeperProfile, pk=gk_id)
             target_gk.can_view_dashboard = request.POST.get('can_view_dashboard') == 'on'
+            target_gk.can_view_passes = request.POST.get('can_view_passes') == 'on'
             target_gk.can_manage_departments = request.POST.get('can_manage_departments') == 'on'
             target_gk.can_manage_designations = request.POST.get('can_manage_designations') == 'on'
             target_gk.can_manage_employees = request.POST.get('can_manage_employees') == 'on'

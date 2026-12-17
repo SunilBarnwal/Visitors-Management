@@ -56,6 +56,7 @@ urlpatterns = [
 
     # Gate Pass System (30-Day / Custom Passes & Renewal)
     path('passes/', views.manage_passes, name='manage_passes'),
+    path('passes/edit/<int:pass_id>/', views.edit_gate_pass, name='edit_gate_pass'),
     path('passes/renew/<int:pk>/', views.renew_gate_pass, name='renew_gate_pass'),
     path('passes/toggle/<int:pk>/', views.toggle_pass_status, name='toggle_pass_status'),
     path('passes/delete/<int:pk>/', views.delete_gate_pass, name='delete_gate_pass'),
