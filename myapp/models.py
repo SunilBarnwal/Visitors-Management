@@ -115,6 +115,8 @@ class GatekeeperProfile(models.Model):
     can_manage_purposes = models.BooleanField(default=False)
     can_manage_gatekeepers = models.BooleanField(default=False)
     can_manage_passes = models.BooleanField(default=False)
+    can_view_passes = models.BooleanField(default=True)
+
 
     def __str__(self):
         return f"{self.user.username} ({self.gate_number})"
